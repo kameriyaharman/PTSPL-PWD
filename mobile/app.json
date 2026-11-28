@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "PTSPL PWD",
+    "slug": "ptspl-pwd",
+    "scheme": "ptsplpwd",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#0f2a4a" },
+    "android": {
+      "package": "in.ptspl.pwd",
+      "versionCode": 1,
+      "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" },
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sharing",
+      ["expo-location", { "locationWhenInUsePermission": "PTSPL needs your location for GPS check-in and GPS-stamped site photos." }],
+      ["expo-image-picker", { "cameraPermission": "PTSPL needs the camera to capture GPS site photos." }]
+    ],
+    "extra": { "apiUrl": "https://api-production-deb1be3a.up.railway.app" }
+  }
+}

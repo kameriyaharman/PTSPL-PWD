@@ -25,7 +25,12 @@ router.get('/branches', wrap(async (req, res) => {
   if (engineerId) q.where('b.engineerId', engineerId);
   if (unassigned === '1') q.whereNull('b.engineerId');
   if (search) q.where((w) => w.whereILike('b.solId', `%${search}%`).orWhereILike('b.name', `%${search}%`).orWhereILike('b.city', `%${search}%`));
-  res.json(await q);
+  const rows = await q;
+  if (req.query.withBoq === '1' && rows.length) {
+    const boq = await db('boq_plans').whereIn('branchId', rows.map((r) => r.id)).select('branchId', 'activityCode', 'workArea', 'plannedQty');
+    rows.forEach((r) => { r.boq = boq.filter((x) => x.branchId === r.id); });
+  }
+  res.json(rows);
 }));
 
 router.get('/branches/:id', wrap(async (req, res) => {
