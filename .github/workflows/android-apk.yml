@@ -40,6 +40,11 @@ jobs:
           cd mobile
           npm ci --legacy-peer-deps
           npx expo prebuild --platform android --no-install --clean
+          # sign with v1 + v2 + v3 (some OEM installers, e.g. vivo / OPPO, reject v2-only APKs)
+          sed -i "s/^            keyPassword 'android'$/            keyPassword 'android'\n            enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true/" android/app/build.gradle
+          # compressed native libs extracted at install — most compatible packaging
+          echo "expo.useLegacyPackaging=true" >> android/gradle.properties
+          grep -n "enableV1Signing" android/app/build.gradle
           cd android
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 

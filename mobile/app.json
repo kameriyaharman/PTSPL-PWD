@@ -3,14 +3,14 @@
     "name": "PTSPL PWD",
     "slug": "ptspl-pwd",
     "scheme": "ptsplpwd",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#0f2a4a" },
     "android": {
       "package": "in.ptspl.pwd",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" },
       "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"]
     },
