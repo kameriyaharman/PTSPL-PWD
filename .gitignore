@@ -1,0 +1,10 @@
+node_modules/
+.env
+uploads/
+.next/
+out/
+dist/
+.expo/
+*.log
+.DS_Store
+android/app/build/

@@ -1,0 +1,65 @@
+const router = require('express').Router();
+const archiver = require('archiver');
+const db = require('../db');
+const X = require('../services/exports');
+const { wrap, auth, need, fail, canSeeBranch, scopeBranches, audit, today } = require('../lib/core');
+
+router.use(auth);
+
+async function scoped(req) {
+  const r = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').where('r.id', req.params.id).first('r.*', 'b.solId', 'b.name as branchName');
+  if (!r || !(await canSeeBranch(req.user, r.branchId))) fail(404, 'Report not found');
+  return r;
+}
+const send = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name}"`); res.send(Buffer.from(buf)); };
+
+router.get('/reports/:id/pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.reportPdf(r.id), 'application/pdf', `${r.reportNo}.pdf`); }));
+router.get('/reports/:id/utilisation.pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.utilisationPdf(r.id), 'application/pdf', `${r.reportNo}_utilisation_signoff.pdf`); }));
+router.get('/reports/:id/ppt', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.reportPpt(r.id), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${r.reportNo}.pptx`); }));
+
+// Bulk export by state / engineer / status / date
+async function bulkRows(req) {
+  const q = db('reports as r').join('branches as b', 'b.id', 'r.branchId').join('users as u', 'u.id', 'r.engineerId')
+    .select('r.*', 'b.solId', 'b.name as branchName', 'b.state', 'b.district', 'u.name as engineerName').orderBy('b.solId');
+  scopeBranches(q, req.user);
+  const { state, status, engineerId, from, to } = req.query;
+  if (state) q.where('b.state', state);
+  if (status) q.whereIn('r.status', String(status).split(',')); else q.whereNot('r.status', 'SUPERSEDED');
+  if (engineerId) q.where('r.engineerId', engineerId);
+  if (from) q.where('r.updatedAt', '>=', from);
+  if (to) q.where('r.updatedAt', '<', db.raw(`?::date + 1`, [to]));
+  return q.limit(2000);
+}
+
+router.get('/export/excel', need('export'), wrap(async (req, res) => {
+  const rows = await bulkRows(req);
+  await audit(req, 'Bulk Excel export', 'export', null, null, { count: rows.length, ...req.query });
+  send(res, await X.reportsExcel(rows), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `PTSPL_reports_${today()}.xlsx`);
+}));
+
+router.get('/export/:kind(pdf|ppt)', need('export'), wrap(async (req, res) => {
+  const rows = await bulkRows(req);
+  if (!rows.length) fail(404, 'No reports match these filters');
+  if (rows.length > 300) fail(400, 'Too many reports in one ZIP (max 300) — narrow the filter');
+  await audit(req, 'Bulk ' + req.params.kind.toUpperCase() + ' export', 'export', null, null, { count: rows.length, ...req.query });
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="PTSPL_${req.params.kind}_${today()}.zip"`);
+  const zip = archiver('zip', { zlib: { level: 6 } });
+  zip.pipe(res);
+  for (const r of rows) {
+    const buf = req.params.kind === 'pdf' ? await X.reportPdf(r.id) : await X.reportPpt(r.id);
+    zip.append(Buffer.from(buf), { name: `${r.reportNo}.${req.params.kind === 'pdf' ? 'pdf' : 'pptx'}` });
+  }
+  await zip.finalize();
+}));
+
+router.get('/audit/excel', need('audit'), wrap(async (req, res) => {
+  const ExcelJS = require('exceljs');
+  const rows = await db('audit_log').orderBy('id', 'desc').limit(20000);
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Audit');
+  ws.addRow(['Time', 'User', 'Action', 'Entity', 'Record', 'Before', 'After']).font = { bold: true };
+  rows.forEach((r) => ws.addRow([new Date(r.at).toISOString(), r.userName, r.action, r.entity, r.recordId, r.before ? JSON.stringify(r.before) : '', r.after ? JSON.stringify(r.after) : '']));
+  send(res, await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `PTSPL_audit_${today()}.xlsx`);
+}));
+
+module.exports = router;

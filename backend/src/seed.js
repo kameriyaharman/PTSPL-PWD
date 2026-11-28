@@ -1,0 +1,73 @@
+/* Runs on every start: migrations, activity master v1, first admin. Demo data only with SEED_DEMO=true. */
+require('dotenv').config();
+const bcrypt = require('bcryptjs');
+const db = require('./db');
+const ACTS = require('./engine/activities.seed');
+const { DEFAULT_LIMITS } = require('./engine/activity');
+
+async function run() {
+  await db.migrate.latest();
+
+  for (const a of ACTS) {
+    const exists = await db('activity_master').where({ code: a.code }).first();
+    if (!exists) {
+      const { code, name, ...config } = a;
+      await db('activity_master').insert({ code, version: 1, name, config: JSON.stringify({ name, ...config }) });
+    }
+  }
+  await db('settings').insert({ key: 'limits', value: JSON.stringify(DEFAULT_LIMITS) }).onConflict('key').ignore();
+
+  const email = process.env.ADMIN_EMAIL || 'admin@ptspl.in';
+  if (!(await db('users').where({ role: 'ADMIN' }).first())) {
+    await db('users').insert({ empId: 'ADM001', name: 'PTSPL Admin', email, role: 'ADMIN', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD || 'Admin@123', 10) });
+    console.log('Admin created:', email);
+  }
+
+  for (const [name, uom, group] of [['Ramp', 'Sq Ft', 'Ramp'], ['SS 304 Handrail', 'Rft', 'SS 304 Handrail'], ['PU Tactile Strips', 'Sq Ft', 'PU Tactile Strips'], ['PU Tactile Studs', 'Sq Ft', 'PU Tactile Studs'], ['Accessibility Signages', 'Nos', 'Accessibility Signages'], ['Floor Stickers', 'Nos', 'Floor Stickers'], ['Acrylic Boards', 'Nos', 'Acrylic Boards'], ['Braille Set', 'Sets', 'Braille Set'], ['SS Braille Sign', 'Nos', 'SS Braille Sign'], ['Stair Braille', 'Nos', 'Stair Braille'], ['Hearing Loop', 'Nos', 'Hearing Loop'], ['SS 304 pipe Ø50', 'm', null], ['PU tactile strip 300×35', 'Nos', null]]) {
+    await db('materials').insert({ name, uom, group }).onConflict('name').ignore();
+  }
+
+  if (process.env.SEED_DEMO === 'true' && !(await db('branches').first())) await demo();
+  await db.destroy();
+}
+
+async function demo() {
+  const pw = await bcrypt.hash('Demo@123', 10);
+  const users = [
+    ['ENG014', 'Harman Kameriya', 'harman@ptspl.in', 'ENGINEER', 'Rajasthan', ['Bundi', 'Kota']],
+    ['ENG021', 'Ravi Meena', 'ravi@ptspl.in', 'ENGINEER', 'Rajasthan', ['Jaipur']],
+    ['ENG031', 'Suresh Kumar', 'suresh@ptspl.in', 'ENGINEER', 'Tamil Nadu', ['Chennai']],
+    ['SUP001', 'Rajasthan Supervisor', 'supervisor@ptspl.in', 'SUPERVISOR', 'Rajasthan', []],
+    ['CEN001', 'Central Team', 'central@ptspl.in', 'CENTRAL', null, []],
+    ['FIN001', 'Finance', 'finance@ptspl.in', 'FINANCE', null, []],
+  ];
+  const ids = {};
+  for (const [empId, name, email, role, state, districts] of users) {
+    const [u] = await db('users').insert({ empId, name, email, role, state, districts, mobile: '98' + String(Math.random()).slice(2, 10), passwordHash: pw }).returning('id');
+    ids[empId] = u.id;
+  }
+  const br = [
+    ['16025', 'BUNDI', 'Vinayak Complex, New Dhan Mandi Road, Lanka Gate', 'Bundi', 'Bundi', 'Rajasthan', '323001', 'Liability', ['ATM16025A'], 25.4382, 75.6493, 'ENG014'],
+    ['16031', 'KOTA MAIN', 'Gumanpura', 'Kota', 'Kota', 'Rajasthan', '324007', 'Asset', ['ATM16031A', 'ATM16031B'], 25.18, 75.83, 'ENG014'],
+    ['16047', 'BUNDI ROAD', 'Bundi Road', 'Kota', 'Bundi', 'Rajasthan', '324001', 'Liability', [], null, null, 'ENG014'],
+    ['16044', 'AJMER ROAD', 'Ajmer Road', 'Jaipur', 'Jaipur', 'Rajasthan', '302006', 'Liability', ['ATM16044A'], 26.9, 75.75, 'ENG021'],
+    ['16063', 'SAWAI MADHOPUR', 'Main Market', 'Sawai Madhopur', 'S. Madhopur', 'Rajasthan', '322001', 'Liability', ['ATM16063A'], null, null, null],
+    ['11208', 'VELACHERY', 'Velachery Main Rd', 'Chennai', 'Chennai', 'Tamil Nadu', '600042', 'Asset', ['ATM11208A'], 12.98, 80.22, 'ENG031'],
+  ];
+  const boq = { '01': [40, 40], '02': [22, 12], '03': [60, 8], '04': [10, 6], '05': [6, 2], '06': [8], '07': [2], '08': [2], '09': [1], '10': [1], '11': [1], '12': [2, 2], '13': [1], '14': [1], '15': [1] };
+  for (const [solId, name, address, city, district, state, pin, vertical, atmIds, lat, lng, eng] of br) {
+    const [b] = await db('branches').insert({ solId, name, address, city, district, state, pin, vertical, atmIds, atmCount: atmIds.length, lat, lng, engineerId: eng ? ids[eng] : null }).returning('id');
+    for (const [code, [bq, aq]] of Object.entries(boq)) {
+      await db('boq_plans').insert({ branchId: b.id, activityCode: code, workArea: 'BRANCH', plannedQty: bq });
+      if (aq !== undefined && atmIds.length) await db('boq_plans').insert({ branchId: b.id, activityCode: code, workArea: 'ATM', plannedQty: aq });
+    }
+    if (eng) await db('schedules').insert({ branchId: b.id, date: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), engineerId: ids[eng], priority: 'High', objective: 'Ramp + tactile completion' });
+  }
+  const rates = [['B-01', 'RCC Ramp', '01', 'Sq Ft', 1450], ['B-02', 'SS 304 Handrail Ø50', '02', 'Rft', 2100], ['B-03', 'PU Tactile Strip', '03', 'Sq Ft', 390], ['B-04', 'PU Tactile Warning Studs', '04', 'Sq Ft', 420], ['B-05', 'Accessibility Signage', '05', 'Nos', 650], ['B-06', 'Floor Directional Sticker', '06', 'Nos', 180], ['B-07', 'Priority Counter Sticker', '07', 'Nos', 180], ['B-08', 'Teller Counter Sticker', '08', 'Nos', 180], ['B-09', 'May I Help You Board', '09', 'Nos', 1200], ['B-10', 'Priority Counter Board', '10', 'Nos', 1200], ['B-11', 'Braille Set of 7', '11', 'Set', 6800], ['B-12', 'SS Braille Handrail Sign', '12', 'Nos', 950], ['B-13', 'Stair Start Braille', '13', 'Nos', 900], ['B-14', 'Stair End Braille', '14', 'Nos', 900], ['B-15', 'Induction Hearing Loop', '15', 'Nos', 18500]];
+  for (const [boqCode, item, activityCode, uom, rate] of rates) await db('rate_master').insert({ boqCode, item, activityCode, uom, poNo: 'PO-EQ-2026-114', rate, effectiveFrom: '2026-10-01' });
+  await db('vendors').insert([{ name: 'Shree Civil Works', service: 'Ramp civil · Rajasthan', status: 'Active' }, { name: 'Accessa Signs', service: 'Braille & acrylic', status: 'Active' }, { name: 'SteelLine Fabricators', service: 'SS 304 handrail', status: 'Active' }]);
+  console.log('Demo data seeded (password Demo@123)');
+}
+
+if (require.main === module) run().catch((e) => { console.error(e); process.exit(1); });
+module.exports = run;
