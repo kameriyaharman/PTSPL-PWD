@@ -29,8 +29,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install, prebuild and build APK
         env:
           CI: '1'
@@ -38,7 +36,7 @@ jobs:
         run: |
           set -o pipefail
           exec > >(tee build.log) 2>&1
-          echo "java: $(java -version 2>&1 | head -1)"; echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "java: $(java -version 2>&1 | head -1)"; echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"; ls $ANDROID_HOME | head
           cd mobile
           npm ci --legacy-peer-deps
           npx expo prebuild --platform android --no-install --clean
