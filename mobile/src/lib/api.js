@@ -16,10 +16,16 @@ export async function loadSession() {
 export const getSession = () => session;
 export const base = () => (session.server || DEFAULT_SERVER).replace(/\/$/, '') + '/api';
 
+export async function setServer(server) {
+  session = { ...session, server: server || DEFAULT_SERVER };
+  await AsyncStorage.setItem('ptspl_server', session.server);
+}
+
 export async function saveSession(token, user, server) {
   session = { token, user, server: server || session.server || DEFAULT_SERVER };
-  await SecureStore.setItemAsync('ptspl_token', token);
-  await AsyncStorage.setItem('ptspl_user', JSON.stringify(user));
+  if (token) await SecureStore.setItemAsync('ptspl_token', String(token));
+  else await SecureStore.deleteItemAsync('ptspl_token');
+  await AsyncStorage.setItem('ptspl_user', JSON.stringify(user || null));
   await AsyncStorage.setItem('ptspl_server', session.server);
 }
 export async function clearSession() {
