@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api, useApi, fmtDate, todayIST } from '@/lib/api';
 import { Page, Card, Table, Badge, F, useForm, useAsync } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
+
 
 export default function Schedule() {
   const from = todayIST();
@@ -11,10 +13,12 @@ export default function Schedule() {
   const { data: users } = useApi('/users?role=ENGINEER');
   const [v, setV, bind] = useForm({ branchId: '', date: from, engineerId: '', priority: 'Medium', objective: '' });
   const A = useAsync();
+  const [imp, setImp] = useState(false);
   const add = () => A.run(async () => { await api('/schedules', { method: 'POST', body: { ...v, engineerId: v.engineerId || null } }); setV({ ...v, objective: '' }); await reload(); }, 'Added to schedule');
   const pc = { High: 'red', Medium: 'amber', Low: 'grey' };
   return (
-    <Page title="Inspection Schedule" sub="Plan → engineer checks in on GPS → visit status">
+    <Page title="Inspection Schedule" sub="Plan → engineer checks in on GPS → visit status" actions={<button className="btn" onClick={() => setImp(true)}>⬆ Import CSV</button>}>
+      {imp && <CsvImport kind="schedules" title="Import inspection schedule" onClose={() => setImp(false)} onDone={reload} />}
       <A.Msg />
       <Card title="Create inspection plan">
         <div className="form">

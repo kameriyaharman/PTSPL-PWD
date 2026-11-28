@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api, useApi, fmtDate, todayIST } from '@/lib/api';
 import { Page, Card, Table, Badge, Modal, F, useForm, useAsync } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
+
 
 export default function Inventory() {
   const { data: txns, reload } = useApi('/stock');
@@ -11,6 +13,7 @@ export default function Inventory() {
   const { data: branches } = useApi('/branches');
   const [show, setShow] = useState(false);
   const [newMat, setNewMat] = useState(false);
+  const [imp, setImp] = useState(null);
   const [v, setV, bind] = useForm({ type: 'INWARD', materialId: '', qty: '', store: 'Jaipur store', branchId: '', issuedToId: '', ref: '', date: todayIST() });
   const [m, setM, bindM] = useForm({ name: '', uom: 'Nos', code: '' });
   const A = useAsync();
@@ -18,7 +21,7 @@ export default function Inventory() {
   const TC = { INWARD: 'green', ISSUE: 'blue', USAGE: 'amber', RETURN: 'purple' };
   return (
     <Page title="Inventory & Materials" sub="Stock ledger · store balance — site usage is posted automatically from locked activity quantities"
-      actions={<><button className="btn" onClick={() => setNewMat(true)}>＋ Material</button><button className="btn p" onClick={() => setShow(true)}>＋ Transaction</button></>}>
+      actions={<><button className="btn" onClick={() => setImp('materials')}>⬆ Import materials</button><button className="btn" onClick={() => setImp('stock')}>⬆ Import stock</button><button className="btn" onClick={() => setNewMat(true)}>＋ Material</button><button className="btn p" onClick={() => setShow(true)}>＋ Transaction</button></>}>
       <A.Msg />
       <div className="grid g3">
         {stores.map((s) => (
@@ -34,6 +37,7 @@ export default function Inventory() {
           { t: 'Branch / Store', r: (t) => (t.branchName ? `${t.branchName} ${t.solId}` : t.store || '—') }, { t: 'Issued to', k: 'issuedTo' }, { t: 'Ref', r: (t) => t.ref || (t.sourceKey ? 'auto' : '') },
         ]} />
       </Card>
+      {imp && <CsvImport kind={imp} title={imp === 'stock' ? 'Import opening stock / inward / issue' : 'Import materials'} onClose={() => setImp(null)} onDone={async () => { await rm(); await reload(); await rb(); }} />}
       {show && (
         <Modal title="Material transaction" onClose={() => setShow(false)}>
           <A.Msg />

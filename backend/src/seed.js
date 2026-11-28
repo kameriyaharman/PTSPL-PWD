@@ -23,7 +23,7 @@ async function run() {
     console.log('Admin created:', email);
   }
 
-  for (const [name, uom, group] of [['Ramp', 'Sq Ft', 'Ramp'], ['SS 304 Handrail', 'Rft', 'SS 304 Handrail'], ['PU Tactile Strips', 'Sq Ft', 'PU Tactile Strips'], ['PU Tactile Studs', 'Sq Ft', 'PU Tactile Studs'], ['Accessibility Signages', 'Nos', 'Accessibility Signages'], ['Floor Stickers', 'Nos', 'Floor Stickers'], ['Acrylic Boards', 'Nos', 'Acrylic Boards'], ['Braille Set', 'Sets', 'Braille Set'], ['SS Braille Sign', 'Nos', 'SS Braille Sign'], ['Stair Braille', 'Nos', 'Stair Braille'], ['Hearing Loop', 'Nos', 'Hearing Loop'], ['SS 304 pipe Ø50', 'm', null], ['PU tactile strip 300×35', 'Nos', null]]) {
+  for (const [name, uom, group] of [['Ramp', 'Sq Ft', 'Ramp'], ['SS 304 Handrail', 'Rft', 'SS 304 Handrail'], ['PU Tactile Strips', 'Sq Ft', 'PU Tactile Strips'], ['PU Tactile Studs', 'Sq Ft', 'PU Tactile Studs'], ['Accessibility Signages', 'Nos', 'Accessibility Signages'], ['Floor Stickers', 'Nos', 'Floor Stickers'], ['Acrylic Boards', 'Nos', 'Acrylic Boards'], ['Braille Set', 'Sets', 'Braille Set'], ['SS Braille Sign', 'Nos', 'SS Braille Sign'], ['Stair Braille', 'Nos', 'Stair Braille'], ['Hearing Loop', 'Nos', 'Hearing Loop']]) {
     await db('materials').insert({ name, uom, group }).onConflict('name').ignore();
   }
 

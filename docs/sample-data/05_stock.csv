@@ -1,0 +1,7 @@
+﻿Date,Material,Type,Qty,Store,Issued To Emp ID,Ref
+2026-11-26,SS 304 pipe Ø50,INWARD,350,Jaipur store,,PO-8841
+2026-11-26,PU tactile strip 300x35,INWARD,1300,Jaipur store,,PO-8841
+2026-11-26,Braille set of 7,INWARD,60,Jaipur store,,PO-8841
+2026-11-26,Hearing loop IL-PL20,INWARD,10,Jaipur store,,PO-8842
+2026-11-27,SS 304 pipe Ø50,ISSUE,40,Jaipur store,ENG001,IS-221
+2026-11-27,PU tactile strip 300x35,ISSUE,60,Jaipur store,ENG001,IS-221

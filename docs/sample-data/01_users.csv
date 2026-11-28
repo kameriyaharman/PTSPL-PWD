@@ -1,0 +1,7 @@
+﻿Employee ID,Name,Email,Mobile,Role,State,Districts,Password
+ENG001,Harman Kameriya,harman@ptspl.in,9800000001,ENGINEER,Rajasthan,Bundi;Kota,Test@1234
+ENG002,Ravi Meena,ravi@ptspl.in,9800000002,ENGINEER,Rajasthan,Jaipur,Test@1234
+ENG003,Suresh Kumar,suresh@ptspl.in,9800000003,ENGINEER,Tamil Nadu,Chennai,Test@1234
+SUP001,Rajasthan Supervisor,supervisor@ptspl.in,9800000004,SUPERVISOR,Rajasthan,,Test@1234
+CEN001,Central Team,central@ptspl.in,9800000005,CENTRAL,,,Test@1234
+FIN001,Finance,finance@ptspl.in,9800000006,FINANCE,,,Test@1234

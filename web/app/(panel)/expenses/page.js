@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api, useApi, fmtDate, inr, getUser, todayIST, photoUrl } from '@/lib/api';
 import { Page, Card, Table, Badge, Modal, F, useForm, useAsync } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
+
 
 const TYPES = ['Local conveyance', 'Material freight', 'Civil labour', 'Fabrication', 'Accommodation', 'Food', 'Other'];
 const PAY = ['Pending', 'Part paid', 'Paid', 'Rejected'];
@@ -13,12 +15,13 @@ export default function Expenses() {
   const [tab, setTab] = useState('exp');
   const [showE, setShowE] = useState(false);
   const [showV, setShowV] = useState(null);
+  const [imp, setImp] = useState(false);
   const [e, setE, bindE] = useForm({ date: todayIST(), branchId: '', place: '', type: TYPES[0], amount: '', billNo: '', vendorId: '', remark: '' });
   const A = useAsync();
   const canEdit = getUser().role !== 'ENGINEER';
   const total = (data || []).reduce((s, x) => s + x.amount, 0);
   return (
-    <Page title="Expenses & Vendors" sub="Expense / bill register with payment status, vendor directory" actions={<><button className="btn" onClick={() => setShowV({})}>＋ Vendor</button><button className="btn p" onClick={() => setShowE(true)}>＋ Expense</button></>}>
+    <Page title="Expenses & Vendors" sub="Expense / bill register with payment status, vendor directory" actions={<><button className="btn" onClick={() => setImp(true)}>⬆ Import vendors</button><button className="btn" onClick={() => setShowV({})}>＋ Vendor</button><button className="btn p" onClick={() => setShowE(true)}>＋ Expense</button></>}>
       <A.Msg />
       <div className="tabs">{[['exp', `Expense & bill register (${inr(total)})`], ['ven', 'Vendor management']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'exp' && (
@@ -52,6 +55,7 @@ export default function Expenses() {
           <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn p" disabled={!e.amount || A.busy} onClick={() => A.run(async () => { await api('/expenses', { method: 'POST', body: { ...e, branchId: e.branchId || null, vendorId: e.vendorId || null } }); setShowE(false); setE({ ...e, amount: '', billNo: '', remark: '' }); await reload(); })}>Save</button></div>
         </Modal>
       )}
+      {imp && <CsvImport kind="vendors" title="Import vendors" onClose={() => setImp(false)} onDone={rv} />}
       {showV && <VendorModal v={showV} onClose={() => setShowV(null)} onSaved={async () => { setShowV(null); await rv(); }} />}
     </Page>
   );

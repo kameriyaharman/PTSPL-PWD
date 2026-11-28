@@ -2,6 +2,7 @@ const router = require('express').Router();
 const multer = require('multer');
 const ExcelJS = require('exceljs');
 const db = require('../db');
+const { parseFile } = require('../lib/importer');
 const M = require('../services/masters');
 const { wrap, auth, need, audit, diff, pick, fail, scopeBranches, canSeeBranch } = require('../lib/core');
 
@@ -106,30 +107,6 @@ function headerKey(h) {
     return 'boq:' + m[1] + ':' + (/^a/i.test(m[2]) ? 'ATM' : 'BRANCH');
   }
   return null;
-}
-
-async function parseFile(file) {
-  const rows = [];
-  if (/\.csv$/i.test(file.originalname)) {
-    const text = file.buffer.toString('utf8').replace(/^﻿/, '');
-    const lines = text.split(/\r?\n/).filter((l) => l.trim());
-    const split = (l) => { const out = []; let cur = ''; let q = false; for (const c of l) { if (c === '"') q = !q; else if (c === ',' && !q) { out.push(cur); cur = ''; } else cur += c; } out.push(cur); return out; };
-    const head = split(lines[0]);
-    lines.slice(1).forEach((l) => { const v = split(l); const o = {}; head.forEach((h, i) => { o[h] = v[i]; }); rows.push(o); });
-  } else {
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(file.buffer);
-    const ws = wb.worksheets[0];
-    const head = [];
-    ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { head[i] = c.text; });
-    ws.eachRow((r, n) => {
-      if (n === 1) return;
-      const o = {};
-      head.forEach((h, i) => { if (h) { const c = r.getCell(i); o[h] = c.text !== undefined ? c.text : c.value; } });
-      rows.push(o);
-    });
-  }
-  return rows;
 }
 
 async function buildImport(file) {

@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api, useApi, download, fmtDate, inr } from '@/lib/api';
 import { Page, Card, Table, Modal, F, useForm, useAsync, Kpi } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
+
 
 export default function Billing() {
   const [tab, setTab] = useState('work');
@@ -13,6 +15,7 @@ export default function Billing() {
   const [ws, setWs] = useState(null);
   const [run, setRun] = useState(null);
   const [addRate, setAddRate] = useState(false);
+  const [imp, setImp] = useState(false);
   const [rv, setRv, bindR] = useForm({ boqCode: '', item: '', activityCode: '', uom: '', poNo: '', rate: '', effectiveFrom: '' });
   const A = useAsync();
   const preview = () => A.run(async () => setWs(await api('/billing/preview', { method: 'POST', body: f })));
@@ -50,7 +53,7 @@ export default function Billing() {
         </Card>
       )}
       {tab === 'rates' && (
-        <Card title="Approved PO / BOQ rate master" flush actions={<button className="btn p" onClick={() => setAddRate(true)}>＋ Rate / PO</button>}>
+        <Card title="Approved PO / BOQ rate master" flush actions={<><button className="btn" onClick={() => setImp(true)}>⬆ Import CSV</button><button className="btn p" onClick={() => setAddRate(true)}>＋ Rate / PO</button></>}>
           <Table rows={rates} cols={[{ t: 'BOQ code', k: 'boqCode' }, { t: 'Item', k: 'item' }, { t: 'Activity', k: 'activityCode' }, { t: 'UOM', k: 'uom' }, { t: 'PO no.', k: 'poNo' }, { t: 'Rate', num: 1, r: (r) => inr(r.rate) }, { t: 'Effective', r: (r) => fmtDate(r.effectiveFrom) }, { t: 'Active', r: (r) => <input type="checkbox" checked={r.active} onChange={(e) => A.run(async () => { await api('/rates/' + r.id, { method: 'PUT', body: { active: e.target.checked } }); await rr(); })} /> }]} />
         </Card>
       )}
@@ -65,6 +68,7 @@ export default function Billing() {
           <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn p" disabled={A.busy} onClick={() => A.run(async () => { await api('/rates', { method: 'POST', body: rv }); setAddRate(false); await rr(); })}>Save</button></div>
         </Modal>
       )}
+      {imp && <CsvImport kind="rates" title="Import PO / BOQ rates" onClose={() => setImp(false)} onDone={rr} />}
       {run && <RunModal id={run} onClose={() => setRun(null)} />}
     </Page>
   );

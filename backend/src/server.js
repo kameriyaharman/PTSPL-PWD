@@ -21,6 +21,7 @@ app.get('/health', async (req, res) => {
 const api = express.Router();
 api.use(require('./routes/users'));
 api.use(require('./routes/branches'));
+api.use(require('./routes/imports'));
 api.use(require('./routes/photos'));
 api.use(require('./routes/exports'));
 api.use(require('./routes/reports'));

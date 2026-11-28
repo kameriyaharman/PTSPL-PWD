@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import { api, useApi, fmtDate, ROLE_LABEL } from '@/lib/api';
 import { Page, Card, Table, Badge, Modal, F, useForm, useAsync } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
+
 
 const MATRIX = [
   ['Create / edit site report', '✓', '—', '—', '—', 'Assigned only'], ['Approve / return / exception', '✓', '✓', '—', '—', '—'], ['Verify & lock', '✓', '—', '✓', '—', '—'],
@@ -12,9 +14,10 @@ export default function Users() {
   const { data, reload } = useApi('/users');
   const [edit, setEdit] = useState(null);
   const [role, setRole] = useState('');
+  const [imp, setImp] = useState(false);
   useEffect(() => { const n = new URLSearchParams(window.location.search).get('new'); if (n) setEdit({ role: n }); }, []);
   return (
-    <Page title="Users, Roles & Permissions" sub="5 roles · state / branch scope enforced on the server · passwords hashed, no shared master password" actions={<button className="btn p" onClick={() => setEdit({ role: 'ENGINEER' })}>＋ Add user</button>}>
+    <Page title="Users, Roles & Permissions" sub="5 roles · state / branch scope enforced on the server · passwords hashed, no shared master password" actions={<><button className="btn" onClick={() => setImp(true)}>⬆ Import CSV</button><button className="btn p" onClick={() => setEdit({ role: 'ENGINEER' })}>＋ Add user</button></>}>
       <Card title="Role permission matrix" flush>
         <Table keyField="0" rows={MATRIX.map((r) => ({ 0: r[0], r }))} cols={[{ t: 'Permission', r: (x) => x.r[0] }, ...['Admin', 'Supervisor', 'Central Team', 'Finance', 'Engineer'].map((h, i) => ({ t: h, r: (x) => x.r[i + 1] }))]} />
       </Card>
@@ -25,6 +28,7 @@ export default function Users() {
           { t: 'Districts', r: (u) => (u.districts || []).join(', ') }, { t: 'Last login', r: (u) => fmtDate(u.lastLoginAt, 1) }, { t: 'Active', r: (u) => (u.active ? '✓' : <span className="err">disabled</span>) },
         ]} />
       </Card>
+      {imp && <CsvImport kind="users" title="Import users (CSV / Excel)" onClose={() => setImp(false)} onDone={reload} />}
       {edit && <UserModal u={edit} onClose={() => setEdit(null)} onSaved={async () => { await reload(); }} />}
     </Page>
   );

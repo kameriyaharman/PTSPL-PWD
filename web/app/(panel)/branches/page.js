@@ -95,7 +95,8 @@ function ImportModal({ onClose, onDone }) {
     <Modal title="Import branches (Excel / CSV)" onClose={onClose}>
       <A.Msg />
       <div className="small muted" style={{ marginBottom: 8 }}>Columns: SOL ID, Branch, State, PIN, District, City, Vertical, ATM IDs, Lat, Lng, Engineer Emp ID, and BOQ columns like “01 Ramp (Branch)”, “01 Ramp (ATM)”. Download the template for the exact headers. Duplicate SOL IDs and rows missing PIN/state are rejected.</div>
-      <input type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files[0]); setPv(null); }} />
+      <div className="row"><button className="btn" onClick={() => A.run(() => download('/import/branches/sample'))}>⬇ Sample CSV</button><button className="btn" onClick={() => A.run(() => download('/branches-import-template'))}>⬇ Excel template</button></div>
+      <input type="file" accept=".xlsx,.csv" style={{ marginTop: 10 }} onChange={(e) => { setFile(e.target.files[0]); setPv(null); }} />
       <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn" disabled={!file || A.busy} onClick={() => A.run(async () => setPv(await api('/branches/import/preview', { method: 'POST', form: fd() })))}>Preview</button></div>
       {pv && (
         <>
