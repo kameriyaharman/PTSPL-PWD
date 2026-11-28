@@ -1,0 +1,31 @@
+'use client';
+import { useState } from 'react';
+import { api, setSession } from '@/lib/api';
+
+export default function Login() {
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try {
+      const r = await api('/auth/login', { method: 'POST', body: { login, password } });
+      if (r.user.role === 'ENGINEER') { setErr('Engineers use the PTSPL Android app. Web panel is for Admin, Supervisor, Central Team and Finance.'); return; }
+      setSession(r.token, r.user);
+      window.location.href = '/';
+    } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="login">
+      <form className="box" onSubmit={submit}>
+        <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--navy)' }}>PTSPL · PWD Accessibility ERP</div>
+        <div className="muted small" style={{ marginBottom: 18 }}>Admin web control panel</div>
+        {err && <div className="alert">{err}</div>}
+        <label className="f" style={{ marginBottom: 10 }}>Employee ID / Email<input value={login} onChange={(e) => setLogin(e.target.value)} autoFocus required /></label>
+        <label className="f" style={{ marginBottom: 16 }}>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+        <button className="btn p" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+      </form>
+    </div>
+  );
+}

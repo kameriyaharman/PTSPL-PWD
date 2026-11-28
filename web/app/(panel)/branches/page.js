@@ -1,0 +1,109 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { api, useApi, download, getUser, fmtDate } from '@/lib/api';
+import { Page, Card, Table, Modal, F, useForm, useAsync, StatusBadge, Kpi } from '@/lib/ui';
+
+export default function Branches() {
+  const [search, setSearch] = useState('');
+  const [state, setState] = useState('');
+  const qs = new URLSearchParams(Object.entries({ search, state }).filter(([, v]) => v)).toString();
+  const { data, reload } = useApi('/branches?' + qs, [qs]);
+  const { data: states } = useApi('/states');
+  const [edit, setEdit] = useState(null);
+  const [imp, setImp] = useState(false);
+  const admin = getUser().role === 'ADMIN';
+  const atms = (data || []).reduce((s, b) => s + (b.atmCount || 0), 0);
+  return (
+    <Page title="Branch Master" sub={`${(data || []).length} branches · ${atms} ATMs`} actions={admin && <>
+      <button className="btn" onClick={() => download('/branches-import-template')}>⬇ Template</button>
+      <button className="btn" onClick={() => setImp(true)}>⬆ Import Excel / CSV</button>
+      <button className="btn p" onClick={() => setEdit({})}>＋ Branch</button>
+    </>}>
+      <Card>
+        <div className="row">
+          <input placeholder="Search SOL / branch / city" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
+          <select value={state} onChange={(e) => setState(e.target.value)}><option value="">All states</option>{(states || []).map((s) => <option key={s.state}>{s.state}</option>)}</select>
+        </div>
+      </Card>
+      <Card flush>
+        <Table rows={data} onRow={(b) => setEdit(b)} cols={[
+          { t: 'SOL ID', k: 'solId' }, { t: 'Branch', k: 'name' }, { t: 'State / District', r: (b) => `${b.state || ''} / ${b.district || ''}` }, { t: 'Vertical', k: 'vertical' },
+          { t: 'ATM', k: 'atmCount', num: 1 }, { t: 'Engineer', r: (b) => b.engineerName || <span className="muted">unassigned</span> }, { t: 'BOQ lines', k: 'boqLines', num: 1 },
+          { t: 'Next visit', r: (b) => fmtDate(b.nextVisit) }, { t: 'Report', r: (b) => (b.reportId ? <Link href={'/reports/' + b.reportId} onClick={(e) => e.stopPropagation()}><StatusBadge s={b.reportStatus} /></Link> : <span className="muted small">not started</span>) },
+        ]} />
+      </Card>
+      {edit && <BranchModal b={edit} admin={admin} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await reload(); }} />}
+      {imp && <ImportModal onClose={() => setImp(false)} onDone={reload} />}
+    </Page>
+  );
+}
+
+function BranchModal({ b, admin, onClose, onSaved }) {
+  const { data: full } = useApi(b.id ? '/branches/' + b.id : null);
+  const { data: master } = useApi('/activities');
+  const { data: users } = useApi('/users?role=ENGINEER');
+  const [v, , bind] = useForm({ solId: '', name: '', client: 'Equitas SFB', address: '', city: '', district: '', state: '', pin: '', vertical: 'Liability', atmIds: '', lat: '', lng: '', engineerId: '', ...b, atmIds: (b.atmIds || []).join(', ') });
+  const [boq, setBoq] = useState(null);
+  const A = useAsync();
+  const boqVal = (code, area) => { const src = boq || full?.boq || []; const l = src.find((x) => x.activityCode === code && x.workArea === area); return l ? l.plannedQty : ''; };
+  const setB = (code, area, val) => { const src = [...(boq || full?.boq || [])].filter((x) => !(x.activityCode === code && x.workArea === area)); src.push({ activityCode: code, workArea: area, plannedQty: val }); setBoq(src); };
+  const save = () => A.run(async () => {
+    const ids = String(v.atmIds || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+    const body = { ...v, atmIds: ids, atmCount: ids.length, lat: v.lat === '' ? null : Number(v.lat), lng: v.lng === '' ? null : Number(v.lng), engineerId: v.engineerId || null };
+    ['id', 'engineerName', 'boqLines', 'reportStatus', 'reportId', 'nextVisit', 'createdAt', 'updatedAt', 'boq', 'reports'].forEach((k) => delete body[k]);
+    const saved = await api(b.id ? '/branches/' + b.id : '/branches', { method: b.id ? 'PUT' : 'POST', body });
+    if (boq) await api(`/branches/${saved.id}/boq`, { method: 'PUT', body: { lines: boq } });
+    await onSaved();
+  });
+  return (
+    <Modal wide title={b.id ? `${b.name} · ${b.solId}` : 'New branch'} onClose={onClose}>
+      <A.Msg />
+      <div className="form">
+        <F label="SOL ID *"><input {...bind('solId')} disabled={!admin} /></F><F label="Branch *"><input {...bind('name')} disabled={!admin} /></F><F label="Client"><input {...bind('client')} disabled={!admin} /></F>
+        <F label="Vertical"><select {...bind('vertical')} disabled={!admin}><option>Liability</option><option>Asset</option></select></F>
+        <F label="City"><input {...bind('city')} disabled={!admin} /></F><F label="District"><input {...bind('district')} disabled={!admin} /></F><F label="State *"><input {...bind('state')} disabled={!admin} /></F><F label="PIN *"><input {...bind('pin')} disabled={!admin} /></F>
+        <F label="ATM IDs (comma)"><input {...bind('atmIds')} disabled={!admin} /></F><F label="Latitude"><input {...bind('lat')} disabled={!admin} /></F><F label="Longitude"><input {...bind('lng')} disabled={!admin} /></F>
+        <F label="Engineer"><select {...bind('engineerId')} disabled={!admin}><option value="">Unassigned</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></F>
+      </div>
+      <F label="Address"><input {...bind('address')} disabled={!admin} /></F>
+      <h3 style={{ marginTop: 14 }}>BOQ planned quantity (shows as “Planned qty” in the engineer app)</h3>
+      <div className="tw" style={{ maxHeight: 300, overflowY: 'auto' }}>
+        <table className="t"><thead><tr><th>Activity</th><th>UOM</th><th>Branch</th><th>ATM</th></tr></thead><tbody>
+          {(master?.activities || []).filter((a) => a.billable !== false).map((a) => (
+            <tr key={a.code}><td>{a.code} {a.name}</td><td>{a.uom}</td>
+              {['BRANCH', 'ATM'].map((ar) => <td key={ar}>{a.appliesTo.includes(ar) ? <input type="number" style={{ width: 90 }} disabled={!admin} value={boqVal(a.code, ar)} onChange={(e) => setB(a.code, ar, e.target.value)} /> : '—'}</td>)}</tr>
+          ))}
+        </tbody></table>
+      </div>
+      {full?.reports?.length > 0 && <div className="row small" style={{ marginTop: 10 }}>Reports: {full.reports.map((r) => <Link key={r.id} href={'/reports/' + r.id}>{r.reportNo} ({r.status})</Link>)}</div>}
+      {admin && <div className="row" style={{ marginTop: 12 }}><span className="sp" /><button className="btn p" disabled={A.busy} onClick={save}>Save branch</button></div>}
+    </Modal>
+  );
+}
+
+function ImportModal({ onClose, onDone }) {
+  const [file, setFile] = useState(null);
+  const [pv, setPv] = useState(null);
+  const A = useAsync();
+  const fd = () => { const f = new FormData(); f.append('file', file); return f; };
+  const rejCsv = () => {
+    const rows = [['Row', 'SOL ID', 'Branch', 'Errors'], ...pv.rejected.map((r) => [r.row, r.solId, r.name, r.errors.join('; ')])];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'rejected_rows.csv'; a.click();
+  };
+  return (
+    <Modal title="Import branches (Excel / CSV)" onClose={onClose}>
+      <A.Msg />
+      <div className="small muted" style={{ marginBottom: 8 }}>Columns: SOL ID, Branch, State, PIN, District, City, Vertical, ATM IDs, Lat, Lng, Engineer Emp ID, and BOQ columns like “01 Ramp (Branch)”, “01 Ramp (ATM)”. Download the template for the exact headers. Duplicate SOL IDs and rows missing PIN/state are rejected.</div>
+      <input type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files[0]); setPv(null); }} />
+      <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn" disabled={!file || A.busy} onClick={() => A.run(async () => setPv(await api('/branches/import/preview', { method: 'POST', form: fd() })))}>Preview</button></div>
+      {pv && (
+        <>
+          <div className="kpis" style={{ marginTop: 10 }}><Kpi l="Rows in file" v={pv.total} /><Kpi l="Valid — will import" v={pv.validCount} c="green" /><Kpi l="Rejected" v={pv.rejected.length} c={pv.rejected.length ? 'red' : null} /><Kpi l="BOQ columns" v={pv.boqColumns} /></div>
+          {pv.rejected.length > 0 && <div className="alert">{pv.rejected.slice(0, 5).map((r) => <div key={r.row}>Row {r.row} {r.solId}: {r.errors.join(', ')}</div>)}{pv.rejected.length > 5 && '…'}</div>}
+          <div className="row"><button className="btn" onClick={rejCsv} disabled={!pv.rejected.length}>⬇ Rejected rows</button><span className="sp" /><button className="btn p" disabled={!pv.validCount || A.busy} onClick={() => A.run(async () => { const r = await api('/branches/import/commit', { method: 'POST', form: fd() }); setPv(null); await onDone(); return r; }, 'Import complete')}>Import {pv.validCount} valid</button></div>
+        </>
+      )}
+    </Modal>
+  );
+}
