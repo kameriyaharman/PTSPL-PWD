@@ -1,0 +1,76 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android-apk.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install JS dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: Generate native Android project
+        working-directory: mobile
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Build release APK
+        working-directory: mobile/android
+        env:
+          NODE_ENV: production
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a 2>&1 | tee ../../build.log
+
+      - name: Upload artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptspl-pwd-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish APK / log to apk-builds branch
+        if: always()
+        run: |
+          VER=$(node -p "require('./mobile/app.json').expo.version")
+          mkdir -p /tmp/out
+          if [ -f mobile/android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp mobile/android/app/build/outputs/apk/release/app-release.apk /tmp/out/PTSPL-PWD-v$VER.apk
+            echo "success $GITHUB_SHA" > /tmp/out/STATUS
+          else
+            echo "failed $GITHUB_SHA" > /tmp/out/STATUS
+          fi
+          [ -f build.log ] && tail -n 300 build.log > /tmp/out/build.log || echo "no gradle log (failed before build)" > /tmp/out/build.log
+          cd /tmp/out
+          git init -q -b apk-builds
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A && git commit -qm "APK build ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-builds
