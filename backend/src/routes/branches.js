@@ -230,3 +230,4 @@ router.get('/states/:state', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+module.exports.buildImport = buildImport;

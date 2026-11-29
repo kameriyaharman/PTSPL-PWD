@@ -28,7 +28,32 @@ async function run() {
   }
 
   if (process.env.SEED_DEMO === 'true' && !(await db('branches').first())) await demo();
+  await oneTimeBranchImports();
   await db.destroy();
+}
+
+/* One-time branch master loads shipped in backend/data. Each file runs once (flag in settings);
+   SOL IDs already in the system are skipped, so nothing is duplicated. */
+async function oneTimeBranchImports() {
+  const fs = require('fs'); const path = require('path');
+  const dir = path.join(__dirname, '..', 'data');
+  if (!fs.existsSync(dir)) return;
+  const { buildImport } = require('./routes/branches');
+  for (const name of fs.readdirSync(dir).filter((f) => /\.csv$/i.test(f)).sort()) {
+    const key = 'import:' + name;
+    if (await db('settings').where({ key }).first()) continue;
+    const r = await buildImport({ originalname: name, mimetype: 'text/csv', buffer: fs.readFileSync(path.join(dir, name)) });
+    await db.transaction(async (trx) => {
+      for (const v of r.valid) {
+        const { boq, ...b } = v;
+        const [row] = await trx('branches').insert(b).returning('id');
+        if (boq.length) await trx('boq_plans').insert(boq.map((l) => ({ ...l, branchId: row.id })));
+      }
+      await trx('settings').insert({ key, value: JSON.stringify({ at: new Date().toISOString(), imported: r.valid.length, skipped: r.rejected.length }) });
+      await trx('audit_log').insert({ userName: 'system', action: 'Branch import', entity: 'branch', recordId: name, after: JSON.stringify({ imported: r.valid.length, skipped: r.rejected.length }) });
+    });
+    console.log(`Branch file ${name}: imported ${r.valid.length}, skipped ${r.rejected.length}`, r.rejected.slice(0, 5).map((x) => `${x.solId}: ${x.errors.join(', ')}`));
+  }
 }
 
 async function demo() {
