@@ -12,6 +12,8 @@ export default function Branches() {
   const { data: states } = useApi('/states');
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(false);
+  const [sel, setSel] = useState([]);
+  const [del, setDel] = useState(false);
   const admin = getUser().role === 'ADMIN';
   const atms = (data || []).reduce((s, b) => s + (b.atmCount || 0), 0);
   return (
@@ -24,16 +26,24 @@ export default function Branches() {
         <div className="row">
           <input placeholder="Search SOL / branch / city" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
           <select value={state} onChange={(e) => setState(e.target.value)}><option value="">All states</option>{(states || []).map((s) => <option key={s.state}>{s.state}</option>)}</select>
+          <span className="sp" />
+          {admin && <>
+            <button className="btn sm" onClick={() => setSel((data || []).map((b) => b.id))}>Select all shown ({(data || []).length})</button>
+            {sel.length > 0 && <button className="btn sm" onClick={() => setSel([])}>Clear ({sel.length})</button>}
+            <button className="btn sm r" disabled={!sel.length} onClick={() => setDel(true)}>🗑 Delete selected</button>
+          </>}
         </div>
       </Card>
       <Card flush>
         <Table rows={data} onRow={(b) => setEdit(b)} cols={[
+          ...(admin ? [{ t: '', k: 'sel', r: (b) => <input type="checkbox" checked={sel.includes(b.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSel(e.target.checked ? [...sel, b.id] : sel.filter((i) => i !== b.id))} /> }] : []),
           { t: 'SOL ID', k: 'solId' }, { t: 'Branch', k: 'name' }, { t: 'State / District', r: (b) => `${b.state || ''} / ${b.district || ''}` }, { t: 'Vertical', k: 'vertical' },
           { t: 'ATM', k: 'atmCount', num: 1 }, { t: 'Engineer', r: (b) => b.engineerName || <span className="muted">unassigned</span> }, { t: 'BOQ lines', k: 'boqLines', num: 1 },
           { t: 'Next visit', r: (b) => fmtDate(b.nextVisit) }, { t: 'Report', r: (b) => (b.reportId ? <Link href={'/reports/' + b.reportId} onClick={(e) => e.stopPropagation()}><StatusBadge s={b.reportStatus} /></Link> : <span className="muted small">not started</span>) },
         ]} />
       </Card>
       {edit && <BranchModal b={edit} admin={admin} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await reload(); }} />}
+      {del && <DeleteModal ids={sel} onClose={() => setDel(false)} onDone={async () => { setSel([]); await reload(); }} />}
       {imp && <ImportModal onClose={() => setImp(false)} onDone={reload} />}
     </Page>
   );
@@ -105,6 +115,19 @@ function ImportModal({ onClose, onDone }) {
           <div className="row"><button className="btn" onClick={rejCsv} disabled={!pv.rejected.length}>⬇ Rejected rows</button><span className="sp" /><button className="btn p" disabled={!pv.validCount || A.busy} onClick={() => A.run(async () => { const r = await api('/branches/import/commit', { method: 'POST', form: fd() }); setPv(null); await onDone(); return r; }, 'Import complete')}>Import {pv.validCount} valid</button></div>
         </>
       )}
+    </Modal>
+  );
+}
+
+function DeleteModal({ ids, onClose, onDone }) {
+  const [confirm, setConfirm] = useState('');
+  const A = useAsync();
+  return (
+    <Modal title={`Delete ${ids.length} branches`} onClose={onClose}>
+      <A.Msg />
+      <div className="alert">Deletes the selected branches with their BOQ and planned visits. Branches that already have a site report, check-in or ticket are kept. This cannot be undone — take a backup first (System → Backup now).</div>
+      <F label='Type "DELETE" to confirm'><input value={confirm} onChange={(e) => setConfirm(e.target.value)} /></F>
+      <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn r" disabled={confirm !== 'DELETE' || A.busy} onClick={() => A.run(async () => { const r = await api('/branches/bulk-delete', { method: 'POST', body: { ids, confirm } }); await onDone(); return r; }, 'Deleted')}>Delete</button></div>
     </Modal>
   );
 }

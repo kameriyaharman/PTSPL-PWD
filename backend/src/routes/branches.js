@@ -77,6 +77,23 @@ router.put('/branches/:id/boq', need('masters'), wrap(async (req, res) => {
   res.json(await db('boq_plans').where({ branchId: req.params.id }));
 }));
 
+// Bulk delete (wrong imports). Branches that already have a report or ticket are kept.
+router.post('/branches/bulk-delete', need('masters'), wrap(async (req, res) => {
+  const ids = ((req.body || {}).ids || []).map(Number).filter(Boolean);
+  if (!ids.length) fail(400, 'Select branches to delete');
+  if ((req.body || {}).confirm !== 'DELETE') fail(400, 'Type DELETE to confirm');
+  const used = new Set([
+    ...(await db('reports').whereIn('branchId', ids).distinct('branchId')).map((r) => r.branchId),
+    ...(await db('tickets').whereIn('branchId', ids).distinct('branchId')).map((r) => r.branchId),
+    ...(await db('attendance').whereIn('branchId', ids).distinct('branchId')).map((r) => r.branchId),
+  ]);
+  const del = ids.filter((i) => !used.has(i));
+  const sols = del.length ? (await db('branches').whereIn('id', del).select('solId')).map((b) => b.solId) : [];
+  for (let i = 0; i < del.length; i += 500) await db('branches').whereIn('id', del.slice(i, i + 500)).del();
+  await audit(req, 'Branches bulk deleted', 'branch', `${del.length} branches`, { solIds: sols.slice(0, 2000) }, null);
+  res.json({ deleted: del.length, kept: ids.length - del.length });
+}));
+
 // Assign / transfer sites (design page 12)
 router.post('/branches/assign', need('ops'), wrap(async (req, res) => {
   const { engineerId, branchIds, targetDate } = req.body || {};
