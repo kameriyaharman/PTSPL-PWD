@@ -29,6 +29,7 @@ async function run() {
 
   if (process.env.SEED_DEMO === 'true' && !(await db('branches').first())) await demo();
   await oneTimeBranchImports();
+  await oneTimeBranchFixes();
   await db.destroy();
 }
 
@@ -53,6 +54,24 @@ async function oneTimeBranchImports() {
       await trx('audit_log').insert({ userName: 'system', action: 'Branch import', entity: 'branch', recordId: name, after: JSON.stringify({ imported: r.valid.length, skipped: r.rejected.length }) });
     });
     console.log(`Branch file ${name}: imported ${r.valid.length}, skipped ${r.rejected.length}`, r.rejected.slice(0, 5).map((x) => `${x.solId}: ${x.errors.join(', ')}`));
+  }
+}
+
+/* One-time corrections to branch rows (each runs once, keyed in settings). */
+async function oneTimeBranchFixes() {
+  const FIXES = [
+    // SOL 1001 was created by hand before the Equitas import, so the import skipped it — align it with the CISBI sheet
+    { key: 'fix:branch-1001-cisbi', solId: '1001', set: { name: 'T NAGAR', client: 'Equitas SFB', address: 'Bhaggyam Galleria, Old No.80/ New.No.18 T NAGAR, BAZULLA ROAD', city: 'Thygarayanagar', district: 'Chennai', state: 'Tamil Nadu', pin: '600017', vertical: 'Liability', contacts: 'IFM: Anandha Karthi · ZM: Justin Kumar' } },
+  ];
+  for (const f of FIXES) {
+    if (await db('settings').where({ key: f.key }).first()) continue;
+    const before = await db('branches').where({ solId: f.solId }).first();
+    if (before) {
+      await db('branches').where({ id: before.id }).update({ ...f.set, updatedAt: new Date() });
+      await db('audit_log').insert({ userName: 'system', action: 'Branch updated from sheet', entity: 'branch', recordId: String(before.id), before: JSON.stringify(before), after: JSON.stringify(f.set) });
+    }
+    await db('settings').insert({ key: f.key, value: JSON.stringify({ at: new Date().toISOString(), applied: !!before }) });
+    console.log(`Branch fix ${f.key}: ${before ? 'applied to SOL ' + f.solId : 'SOL not found'}`);
   }
 }
 
