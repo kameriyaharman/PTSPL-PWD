@@ -147,7 +147,7 @@ const KINDS = {
   schedules: {
     perm: 'ops', label: 'Inspection schedule',
     headers: ['Date', 'SOL ID', 'Engineer Emp ID', 'Priority', 'Objective'],
-    sample: [['2026-11-30', '16025', 'ENG001', 'High', 'Ramp + tactile completion'], ['2026-12-01', '16031', 'ENG001', 'Medium', 'Full installation'], ['2026-12-01', '16044', 'ENG002', 'Medium', 'Handrail install'], ['2026-12-02', '11208', 'ENG003', 'Low', 'Survey + measurement']],
+    sample: [['2026-12-01', '16025', 'ENG001', 'High', 'Ramp + tactile completion'], ['2026-12-02', '16008', 'ENG001', 'Medium', 'Full installation'], ['2026-12-02', '7006', 'ENG002', 'Medium', 'Handrail install'], ['2026-12-03', '1004', 'ENG003', 'Low', 'Survey + measurement']],
     map: { date: 'date', 'visit date': 'date', 'sol id': 'solId', sol: 'solId', 'engineer emp id': 'engineer', engineer: 'engineer', priority: 'priority', objective: 'objective' },
     async ctx() { return { br: Object.fromEntries((await db('branches').select('id', 'solId', 'engineerId')).map((b) => [lc(b.solId), b])), users: Object.fromEntries((await db('users').where({ role: 'ENGINEER' }).select('id', 'empId')).map((u) => [lc(u.empId), u.id])) }; },
     check(o, c) {
@@ -164,17 +164,96 @@ const KINDS = {
   },
 };
 
+const solMap = async () => Object.fromEntries((await db('branches').select('id', 'solId', 'engineerId')).map((b) => [lc(b.solId), b]));
+
+KINDS.boq = {
+  perm: 'masters', label: 'BOQ planned quantity',
+  // headers like "01 Ramp (Branch)" / "01 Ramp (ATM)" — same as the branch import
+  mapRowFn(row) {
+    const o = { lines: [] };
+    Object.entries(row).forEach(([h, v]) => {
+      const s = lc(h);
+      if (s === 'sol id' || s === 'sol') { o.solId = String(v ?? '').trim(); return; }
+      const m = s.match(/^(\d{2})\b.*\((branch|atm)\)$/) || s.match(/^(b|a)(\d{2})$/);
+      if (!m || v === '' || v === null || v === undefined) return;
+      const code = /^(b|a)\d{2}$/.test(s) ? s.slice(1) : m[1];
+      const area = /^(b|a)\d{2}$/.test(s) ? (s[0] === 'a' ? 'ATM' : 'BRANCH') : (m[2] === 'atm' ? 'ATM' : 'BRANCH');
+      o.lines.push({ activityCode: code, workArea: area, raw: String(v).trim() });
+    });
+    return o;
+  },
+  async ctx() { const acts = await M.latestActivities(); return { br: await solMap(), acts: Object.fromEntries(acts.map((a) => [a.code, a])) }; },
+  check(o, c) {
+    const e = [];
+    if (!c.br[lc(o.solId)]) e.push('Unknown SOL ID');
+    if (!o.lines.length) e.push('No quantities in this row');
+    o.lines.forEach((l) => {
+      const a = c.acts[l.activityCode];
+      if (!a) e.push(`Unknown activity ${l.activityCode}`);
+      else if (!(a.appliesTo || ['BRANCH']).includes(l.workArea)) e.push(`${a.short || a.name} does not apply to ${l.workArea}`);
+      if (num(l.raw) === null || num(l.raw) < 0) e.push(`${l.activityCode} ${l.workArea}: quantity must be a number ≥ 0`);
+    });
+    return e;
+  },
+  async commit(trx, rows, req, c) {
+    for (const o of rows) {
+      const b = c.br[lc(o.solId)];
+      for (const l of o.lines) {
+        await trx('boq_plans').insert({ branchId: b.id, activityCode: l.activityCode, workArea: l.workArea, plannedQty: num(l.raw) }).onConflict(['branchId', 'activityCode', 'workArea']).merge();
+      }
+    }
+  },
+};
+
+KINDS.branchupdate = {
+  perm: 'masters', label: 'Branch update (ATM / location / engineer)',
+  headers: ['SOL ID', 'ATM IDs', 'Lat', 'Lng', 'Engineer Emp ID', 'Target Date'],
+  sample: [['16025', 'ATM16025A', '25.4382', '75.6493', 'ENG001', '2026-12-10'], ['1004', 'ATM1004A;ATM1004B', '12.9790', '80.2180', 'ENG003', '2026-12-15'], ['7006', '', '', '', 'ENG002', ''], ['7006-A', '', '22.2400', '73.0050', '', '']],
+  map: { 'sol id': 'solId', sol: 'solId', 'atm ids': 'atmIds', 'atm id': 'atmIds', lat: 'lat', latitude: 'lat', lng: 'lng', long: 'lng', longitude: 'lng', 'engineer emp id': 'engineer', engineer: 'engineer', 'target date': 'targetDate' },
+  async ctx() { return { br: await solMap(), users: Object.fromEntries((await db('users').where({ role: 'ENGINEER' }).select('id', 'empId')).map((u) => [lc(u.empId), u.id])) }; },
+  check(o, c) {
+    const e = [];
+    if (!c.br[lc(o.solId)]) e.push('Unknown SOL ID');
+    if (o.engineer && !c.users[lc(o.engineer)]) e.push('Unknown engineer Emp ID');
+    if (o.lat && (num(o.lat) === null || Math.abs(num(o.lat)) > 90)) e.push('Lat must be a number between -90 and 90');
+    if (o.lng && (num(o.lng) === null || Math.abs(num(o.lng)) > 180)) e.push('Lng must be a number between -180 and 180');
+    if (!!o.lat !== !!o.lng) e.push('Give both Lat and Lng');
+    if (o.targetDate && !isDate(o.targetDate)) e.push('Target Date must be YYYY-MM-DD');
+    if (!o.atmIds && !o.lat && !o.engineer && !o.targetDate) e.push('Nothing to update in this row');
+    return e;
+  },
+  async commit(trx, rows, req, c) {
+    for (const o of rows) {
+      const b = c.br[lc(o.solId)];
+      const upd = { updatedAt: new Date() };
+      if (o.atmIds) { const ids = o.atmIds.split(/[,;]/).map((x) => x.trim()).filter(Boolean); upd.atmIds = ids; upd.atmCount = ids.length; }
+      if (o.lat) { upd.lat = num(o.lat); upd.lng = num(o.lng); }
+      if (o.targetDate) upd.targetDate = o.targetDate;
+      if (o.engineer) {
+        upd.engineerId = c.users[lc(o.engineer)];
+        await trx('reports').where({ branchId: b.id }).whereIn('status', ['DRAFT', 'RETURNED']).update({ engineerId: upd.engineerId });
+      }
+      await trx('branches').where({ id: b.id }).update(upd);
+    }
+  },
+};
+
+async function boqSample() {
+  const acts = (await M.latestActivities()).filter((a) => a.billable !== false);
+  const cols = []; acts.forEach((a) => (a.appliesTo || ['BRANCH']).forEach((ar) => cols.push({ code: a.code, ar, h: `${a.code} ${a.short || a.name} (${ar === 'ATM' ? 'ATM' : 'Branch'})` })));
+  const plan = { '01': [40, 40], '02': [22, 12], '03': [60, 8], '04': [10, 6], '05': [6, 2], '06': [8], '07': [2], '08': [2], '09': [1], '10': [1], '11': [1], '12': [2, 2], '13': [1, 1], '14': [1, 1], '15': [1] };
+  const row = (sol, atm) => [sol, ...cols.map((x) => { const p = plan[x.code] || []; return x.ar === 'ATM' ? (atm && p[1] !== undefined ? p[1] : '') : (p[0] ?? ''); })];
+  return [['SOL ID', ...cols.map((x) => x.h)], row('16025', true), row('1004', true), row('7006', false)];
+}
+
 async function branchSample() {
   const acts = (await M.latestActivities()).filter((a) => a.billable !== false);
   const boqHead = []; acts.forEach((a) => (a.appliesTo || ['BRANCH']).forEach((ar) => boqHead.push({ code: a.code, ar, h: `${a.code} ${a.short || a.name} (${ar === 'ATM' ? 'ATM' : 'Branch'})` })));
   const plan = { '01': [40, 40], '02': [22, 12], '03': [60, 8], '04': [10, 6], '05': [6, 2], '06': [8], '07': [2], '08': [2], '09': [1], '10': [1], '11': [1], '12': [2, 2], '13': [1, 1], '14': [1, 1], '15': [1] };
   const base = ['SOL ID', 'Branch', 'Client', 'Address', 'City', 'District', 'State', 'PIN', 'Vertical', 'ATM IDs', 'Lat', 'Lng', 'Engineer Emp ID'];
   const rows = [
-    ['16025', 'BUNDI', 'Equitas SFB', 'Vinayak Complex, New Dhan Mandi Road, Lanka Gate', 'Bundi', 'Bundi', 'Rajasthan', '323001', 'Liability', 'ATM16025A', '25.4382', '75.6493', 'ENG001'],
-    ['16031', 'KOTA MAIN', 'Equitas SFB', 'Gumanpura', 'Kota', 'Kota', 'Rajasthan', '324007', 'Asset', 'ATM16031A;ATM16031B', '25.1800', '75.8300', 'ENG001'],
-    ['16047', 'BUNDI ROAD', 'Equitas SFB', 'Bundi Road', 'Kota', 'Bundi', 'Rajasthan', '324001', 'Liability', '', '', '', ''],
-    ['16044', 'AJMER ROAD', 'Equitas SFB', 'Ajmer Road', 'Jaipur', 'Jaipur', 'Rajasthan', '302006', 'Liability', 'ATM16044A', '26.9000', '75.7500', 'ENG002'],
-    ['11208', 'VELACHERY', 'Equitas SFB', 'Velachery Main Rd', 'Chennai', 'Chennai', 'Tamil Nadu', '600042', 'Asset', 'ATM11208A', '12.9800', '80.2200', 'ENG003'],
+    ['99001', 'NEW BRANCH ONE', 'Equitas SFB', 'Shop 1, Main Road', 'Kota', 'Kota', 'Rajasthan', '324007', 'Asset', 'ATM99001A;ATM99001B', '25.1800', '75.8300', 'ENG001'],
+    ['99002', 'NEW BRANCH TWO', 'Equitas SFB', 'Plot 12, Station Road', 'Jaipur', 'Jaipur', 'Rajasthan', '302006', 'Liability', '', '', '', ''],
   ];
   return [[...base, ...boqHead.map((x) => x.h)], ...rows.map((r) => {
     const hasAtm = !!r[9];
@@ -186,6 +265,7 @@ const sendCsv = (res, name, rows) => { res.setHeader('Content-Type', 'text/csv; 
 
 router.get('/import/:kind/sample', auth, wrap(async (req, res) => {
   if (req.params.kind === 'branches') return sendCsv(res, 'sample_branches_boq.csv', await branchSample());
+  if (req.params.kind === 'boq') return sendCsv(res, 'sample_boq.csv', await boqSample());
   const k = KINDS[req.params.kind];
   if (!k) fail(404, 'Unknown import type');
   sendCsv(res, `sample_${req.params.kind}.csv`, [k.headers, ...k.sample]);
@@ -197,8 +277,8 @@ async function build(kind, file) {
   const c = await k.ctx();
   const seen = new Set(); const valid = []; const rejected = [];
   raw.forEach((r, i) => {
-    const o = mapRow(r, k.map);
-    if (!Object.values(o).some((v) => v)) return; // blank line
+    const o = k.mapRowFn ? k.mapRowFn(r) : mapRow(r, k.map);
+    if (!Object.values(o).some((v) => (Array.isArray(v) ? v.length : v))) return; // blank line
     const errs = k.check(o, c, seen);
     if (errs.length) rejected.push({ row: i + 2, key: o.empId || o.name || o.boqCode || o.solId || o.material || '', errors: errs });
     else valid.push(o);
@@ -215,7 +295,7 @@ const guard = (req, res, next) => {
 router.post('/import/:kind/preview', auth, guard, upload.single('file'), wrap(async (req, res) => {
   if (!req.file) fail(400, 'Upload a CSV or Excel file');
   const r = await build(req.params.kind, req.file);
-  res.json({ total: r.total, validCount: r.valid.length, rejected: r.rejected, sample: r.valid.slice(0, 20).map((o) => ({ ...o, password: o.password ? '••••' : '' })) });
+  res.json({ total: r.total, validCount: r.valid.length, rejected: r.rejected, sample: r.valid.slice(0, 20).map((o) => ({ ...o, password: o.password ? '••••' : undefined })) });
 }));
 
 router.post('/import/:kind/commit', auth, guard, upload.single('file'), wrap(async (req, res) => {

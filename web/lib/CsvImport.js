@@ -8,6 +8,8 @@ const HELP = {
   rates: 'Columns: BOQ Code, Item, Activity Code (01–15), UOM, PO No, Rate, Effective From (YYYY-MM-DD).',
   materials: 'Columns: Name, Code, UOM, Group. Group is only for materials that come from activity quantities (Ramp, SS 304 Handrail …) — leave blank for raw stock items.',
   stock: 'Columns: Date (YYYY-MM-DD), Material (exact name), Type (INWARD / ISSUE / RETURN), Qty, Store, Issued To Emp ID (for ISSUE / RETURN), Ref. Import Materials first.',
+  boq: 'Columns: SOL ID, then one column per activity and work area — e.g. “01 Ramp (Branch)”, “01 Ramp (ATM)”. Blank cell = leave as is, 0 = planned zero. Updates planned qty of existing branches.',
+  branchupdate: 'Columns: SOL ID, ATM IDs (separate with ;), Lat, Lng, Engineer Emp ID, Target Date (YYYY-MM-DD). Only filled cells are changed; blank cells keep the current value.',
   vendors: 'Columns: Name, Service, Mobile, Email, GSTIN (15 characters), Address, Status.',
   schedules: 'Columns: Date (YYYY-MM-DD), SOL ID, Engineer Emp ID (blank = branch engineer), Priority (High / Medium / Low), Objective. Import branches and users first.',
 };

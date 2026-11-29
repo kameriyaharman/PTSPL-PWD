@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { api, useApi, download, getUser, fmtDate } from '@/lib/api';
 import { Page, Card, Table, Modal, F, useForm, useAsync, StatusBadge, Kpi } from '@/lib/ui';
+import CsvImport from '@/lib/CsvImport';
 
 export default function Branches() {
   const [search, setSearch] = useState('');
@@ -14,12 +15,15 @@ export default function Branches() {
   const [imp, setImp] = useState(false);
   const [sel, setSel] = useState([]);
   const [del, setDel] = useState(false);
+  const [csv, setCsv] = useState(null);
   const admin = getUser().role === 'ADMIN';
   const atms = (data || []).reduce((s, b) => s + (b.atmCount || 0), 0);
   return (
     <Page title="Branch Master" sub={`${(data || []).length} branches · ${atms} ATMs`} actions={admin && <>
       <button className="btn" onClick={() => download('/branches-import-template')}>⬇ Template</button>
-      <button className="btn" onClick={() => setImp(true)}>⬆ Import Excel / CSV</button>
+      <button className="btn" onClick={() => setImp(true)}>⬆ Import new branches</button>
+      <button className="btn" onClick={() => setCsv('boq')}>⬆ Import BOQ</button>
+      <button className="btn" onClick={() => setCsv('branchupdate')}>⬆ Update ATM / location / engineer</button>
       <button className="btn p" onClick={() => setEdit({})}>＋ Branch</button>
     </>}>
       <Card>
@@ -43,6 +47,7 @@ export default function Branches() {
         ]} />
       </Card>
       {edit && <BranchModal b={edit} admin={admin} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await reload(); }} />}
+      {csv && <CsvImport kind={csv} title={csv === 'boq' ? 'Import BOQ planned quantity (existing branches)' : 'Update branches — ATM IDs, location, engineer'} onClose={() => setCsv(null)} onDone={reload} />}
       {del && <DeleteModal ids={sel} onClose={() => setDel(false)} onDone={async () => { setSel([]); await reload(); }} />}
       {imp && <ImportModal onClose={() => setImp(false)} onDone={reload} />}
     </Page>
