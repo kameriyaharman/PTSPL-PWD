@@ -82,7 +82,7 @@ function BranchModal({ b, admin, onClose, onSaved }) {
         <F label="Engineer"><select {...bind('engineerId')} disabled={!admin}><option value="">Unassigned</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></F>
       </div>
       <F label="Address"><input {...bind('address')} disabled={!admin} /></F>
-      <h3 style={{ marginTop: 14 }}>BOQ planned quantity (shows as “Planned qty” in the engineer app)</h3>
+      <h3 style={{ marginTop: 14 }}>BOQ planned quantity (optional — leave blank and the engineer enters it in the app)</h3>
       <div className="tw" style={{ maxHeight: 300, overflowY: 'auto' }}>
         <table className="t"><thead><tr><th>Activity</th><th>UOM</th><th>Branch</th><th>ATM</th></tr></thead><tbody>
           {(master?.activities || []).filter((a) => a.billable !== false).map((a) => (
@@ -109,7 +109,7 @@ function ImportModal({ onClose, onDone }) {
   return (
     <Modal title="Import branches (Excel / CSV)" onClose={onClose}>
       <A.Msg />
-      <div className="small muted" style={{ marginBottom: 8 }}>Columns: SOL ID, Branch, State, PIN, District, City, Vertical, ATM IDs, Lat, Lng, Engineer Emp ID, and BOQ columns like “01 Ramp (Branch)”, “01 Ramp (ATM)”. Download the template for the exact headers. Duplicate SOL IDs and rows missing PIN/state are rejected.</div>
+      <div className="small muted" style={{ marginBottom: 8 }}>Columns: SOL ID, Branch, State, PIN, District, City, Vertical, ATM IDs, Lat, Lng, Engineer Emp ID, and BOQ columns like “01 Ramp (Branch)”, “01 Ramp (ATM)”. Download the template for the exact headers. Required: SOL ID, Branch, State, PIN. Everything else is optional — ATM IDs, Lat/Lng, Engineer and BOQ quantities can be left blank; the engineer fills them from the app at the site. Duplicate SOL IDs are rejected.</div>
       <div className="row"><button className="btn" onClick={() => A.run(() => download('/import/branches/sample'))}>⬇ Sample CSV</button><button className="btn" onClick={() => A.run(() => download('/branches-import-template'))}>⬇ Excel template</button></div>
       <input type="file" accept=".xlsx,.csv" style={{ marginTop: 10 }} onChange={(e) => { setFile(e.target.files[0]); setPv(null); }} />
       <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn" disabled={!file || A.busy} onClick={() => A.run(async () => setPv(await api('/branches/import/preview', { method: 'POST', form: fd() })))}>Preview</button></div>

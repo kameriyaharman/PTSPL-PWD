@@ -141,10 +141,17 @@ async function saveActivity(report, branch, code, area, body, user) {
   const photos = await db('photos').where({ reportId: report.id, activityCode: code, workArea: area });
   const entry = {
     applicable: body.applicable !== false, status: body.status || 'NOT_STARTED', values: body.values || {},
-    plannedQty: boq ? boq.plannedQty : body.plannedQty, actualQty: body.actualQty,
+    plannedQty: boq && boq.source !== 'ENGINEER' ? boq.plannedQty : (body.plannedQty ?? (boq ? boq.plannedQty : undefined)), actualQty: body.actualQty,
     reason: body.reason, remarks: body.remarks,
     photos: photos.map((p) => ({ key: p.photoKey, id: p.id })),
   };
+  // Planned qty not given by admin → the engineer's figure becomes the BOQ line (admin import later overrides it)
+  const pq = body.plannedQty === '' || body.plannedQty === null || body.plannedQty === undefined ? null : Number(body.plannedQty);
+  if (pq !== null && !Number.isNaN(pq) && pq >= 0 && (!boq || boq.source === 'ENGINEER') && conf.billable !== false) {
+    if (boq) { if (boq.plannedQty !== pq) await db('boq_plans').where({ id: boq.id }).update({ plannedQty: pq }); }
+    else await db('boq_plans').insert({ branchId: branch.id, activityCode: code, workArea: area, plannedQty: pq, source: 'ENGINEER' });
+    entry.plannedQty = pq;
+  }
   const r = E.validate(conf, entry, { limits: await M.getLimits() });
   const row = {
     reportId: report.id, activityCode: code, activityVersion: version, workArea: area,

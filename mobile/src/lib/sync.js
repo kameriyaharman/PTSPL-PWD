@@ -33,7 +33,7 @@ async function handle(item) {
       const id = needServer();
       const e = rep.activities[p.code + '|' + p.area];
       if (!e) return;
-      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty } });
+      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty, plannedQty: e.plannedQtyInput } });
       await S.patchReport(rep.localId, (cur) => ({ activities: { ...cur.activities, [p.code + '|' + p.area]: { ...cur.activities[p.code + '|' + p.area], flags: r.activity.flags, actualQty: r.activity.actualQty, serverIssues: r.issues } } }));
       return;
     }
@@ -83,6 +83,7 @@ async function handle(item) {
       await api('/tickets', { method: 'POST', body: { ...p.body, photoIds } });
       return;
     }
+    case 'SITE_DETAILS': await api(`/branches/${p.branchId}/site-details`, { method: 'PUT', body: p.body }); return;
     case 'STOCK': await api('/stock', { method: 'POST', body: p.body }); return;
     case 'PROGRESS': await api('/progress', { method: 'POST', body: p.body }); return;
     default: return;

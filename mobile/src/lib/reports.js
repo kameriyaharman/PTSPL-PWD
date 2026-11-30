@@ -31,10 +31,28 @@ export function areasOf(r) {
   return out.length ? out : ['BRANCH'];
 }
 
+/** Planned qty for an activity. fixed = set by admin (read-only in the app); otherwise the engineer may enter it. */
 export function plannedFor(r, code, area, branches) {
   const boq = r.boq || ((branches || []).find((b) => b.id === r.branchId) || {}).boq || [];
   const l = boq.find((x) => x.activityCode === code && x.workArea === area);
-  return l ? l.plannedQty : null;
+  return l ? { qty: l.plannedQty, fixed: l.source !== 'ENGINEER' } : { qty: null, fixed: false };
+}
+
+/** Engineer fills ATM IDs / branch GPS at the site. Works offline — synced via the queue. */
+export async function updateSiteDetails(branchId, body) {
+  const patch = {};
+  if (body.atmIds !== undefined) { patch.atmIds = body.atmIds; patch.atmCount = body.atmIds.length; }
+  if (body.lat !== undefined) { patch.lat = body.lat; patch.lng = body.lng; }
+  const all = await S.listReports();
+  for (const r of Object.values(all)) {
+    if (String(r.branchId) !== String(branchId)) continue;
+    const wa = patch.atmCount > 0 && r.workArea === 'BRANCH' && !(r.branch.atmCount > 0) ? 'BOTH' : r.workArea;
+    await S.patchReport(r.localId, { branch: { ...r.branch, ...patch }, workArea: wa });
+    if (wa !== r.workArea && ['DRAFT', 'RETURNED'].includes(r.status || 'DRAFT')) await S.enqueue('UPDATE_REPORT', { localId: r.localId, body: { workArea: wa } });
+  }
+  const branches = (await S.cacheGet('branches')) || [];
+  await S.cacheSet('branches', branches.map((b) => (String(b.id) === String(branchId) ? { ...b, ...patch } : b)));
+  await S.enqueue('SITE_DETAILS', { branchId, body });
 }
 
 export function entryOf(r, code, area) {

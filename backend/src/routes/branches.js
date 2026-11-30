@@ -28,10 +28,60 @@ router.get('/branches', wrap(async (req, res) => {
   if (search) q.where((w) => w.whereILike('b.solId', `%${search}%`).orWhereILike('b.name', `%${search}%`).orWhereILike('b.city', `%${search}%`));
   const rows = await q;
   if (req.query.withBoq === '1' && rows.length) {
-    const boq = await db('boq_plans').whereIn('branchId', rows.map((r) => r.id)).select('branchId', 'activityCode', 'workArea', 'plannedQty');
+    const boq = await db('boq_plans').whereIn('branchId', rows.map((r) => r.id)).select('branchId', 'activityCode', 'workArea', 'plannedQty', 'source');
     rows.forEach((r) => { r.boq = boq.filter((x) => x.branchId === r.id); });
   }
   res.json(rows);
+}));
+
+// ---------- Engineer self-service (app) ----------
+// Search any branch by SOL / name / city — engineers see branches outside their list here and can take unassigned ones.
+router.get('/branches/lookup', wrap(async (req, res) => {
+  const s = String(req.query.search || '').trim();
+  if (s.length < 2) return res.json([]);
+  const rows = await db('branches as b').leftJoin('users as u', 'u.id', 'b.engineerId')
+    .where((w) => w.whereILike('b.solId', `%${s}%`).orWhereILike('b.name', `%${s}%`).orWhereILike('b.city', `%${s}%`))
+    .select('b.id', 'b.solId', 'b.name', 'b.city', 'b.district', 'b.state', 'b.address', 'b.pin', 'b.vertical', 'b.atmCount', 'b.engineerId', 'u.name as engineerName')
+    .orderBy('b.solId').limit(30);
+  res.json(rows.map((r) => ({ ...r, mine: r.engineerId === req.user.id })));
+}));
+
+// Engineer takes an unassigned branch ("Assign to me").
+router.post('/branches/:id/claim', wrap(async (req, res) => {
+  if (req.user.role !== 'ENGINEER') fail(403, 'Only engineers can take a branch from the app');
+  const b = await db('branches').where({ id: req.params.id }).first();
+  if (!b) fail(404, 'Branch not found');
+  if (b.engineerId && b.engineerId !== req.user.id) {
+    const u = await db('users').where({ id: b.engineerId }).first('name');
+    fail(409, `Already assigned to ${u ? u.name : 'another engineer'} — ask admin to reassign`);
+  }
+  if (!b.engineerId) {
+    await db('branches').where({ id: b.id }).update({ engineerId: req.user.id, updatedAt: new Date() });
+    await audit(req, 'Branch taken by engineer (app)', 'branch', b.id, { engineerId: null }, { engineerId: req.user.id, solId: b.solId });
+  }
+  res.json({ ok: true, id: b.id });
+}));
+
+// Engineer fills site details found at the site: ATM IDs and branch GPS location.
+router.put('/branches/:id/site-details', wrap(async (req, res) => {
+  if (!(await canSeeBranch(req.user, req.params.id))) fail(404, 'Branch not found');
+  const before = await db('branches').where({ id: req.params.id }).first();
+  const body = req.body || {};
+  const up = {};
+  if (body.atmIds !== undefined) {
+    const ids = (Array.isArray(body.atmIds) ? body.atmIds : String(body.atmIds || '').split(/[,;]/)).map((x) => String(x).trim()).filter(Boolean);
+    up.atmIds = [...new Set(ids)]; up.atmCount = up.atmIds.length;
+  }
+  if (body.lat !== undefined && body.lng !== undefined && body.lat !== null && body.lat !== '') {
+    const lat = Number(body.lat); const lng = Number(body.lng);
+    if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180)) fail(400, 'Invalid GPS location');
+    up.lat = lat; up.lng = lng;
+  }
+  if (!Object.keys(up).length) return res.json(before);
+  const [after] = await db('branches').where({ id: before.id }).update({ ...up, updatedAt: new Date() }).returning('*');
+  const [x, y] = diff(pick(before, ['atmIds', 'atmCount', 'lat', 'lng']), pick(after, ['atmIds', 'atmCount', 'lat', 'lng']));
+  if (Object.keys(y).length) await audit(req, 'Site details from app', 'branch', after.solId, x, y);
+  res.json(after);
 }));
 
 router.get('/branches/:id', wrap(async (req, res) => {

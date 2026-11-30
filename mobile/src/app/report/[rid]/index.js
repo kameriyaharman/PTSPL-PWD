@@ -3,9 +3,10 @@ import { View, Text, Pressable, Alert } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as S from '../../../lib/store';
 import { getSession } from '../../../lib/api';
-import { areasOf, editable, entryOf } from '../../../lib/reports';
+import { areasOf, editable, entryOf, updateSiteDetails } from '../../../lib/reports';
+import { getLocation } from '../../../lib/gps';
 import { compute } from '../../../engine/activity';
-import { Screen, Card, Seg, Badge, Muted, Row, C, st, STATUS_C, REPORT_C, Btn } from '../../../lib/ui';
+import { Screen, Card, Seg, Badge, Muted, Row, C, st, STATUS_C, REPORT_C, Btn, Field } from '../../../lib/ui';
 
 const SL = { COMPLETED: 'Completed', WIP: 'WIP', NOT_STARTED: 'Not Started', EXISTING: 'Existing', NOT_FEASIBLE: 'Not Feasible', NOT_APPLICABLE: 'Not Applicable' };
 
@@ -38,6 +39,7 @@ export default function ReportHome() {
         <Muted>{[r.branch.address, r.branch.city, r.branch.pin].filter(Boolean).join(', ')}</Muted>
         <Muted>Vertical: {r.branch.vertical || '—'} · ATM: {r.branch.atmCount ? `${r.branch.atmCount} ${(r.branch.atmIds || []).join(', ')}` : 'none'}</Muted>
         <Muted style={{ marginTop: 4 }}>Engineer: {getSession().user.name}</Muted>
+        {can && <SiteEditor branch={r.branch} />}
         <View style={{ marginTop: 10 }}>
           <Seg label="Work area to report" options={['BRANCH', 'ATM', 'BOTH']} labels={['Branch', 'ATM', 'Both']} value={r.workArea} onChange={setWorkArea} />
         </View>
@@ -66,5 +68,36 @@ export default function ReportHome() {
         <Muted>Select activity → check applicability → BEFORE photo → measurements → installed qty (auto) → WIP / AFTER photos → quality check → Save (offline OK). Existing / Not Feasible / Not Applicable need a reason + supporting photo. Completed only when all mandatory fields & photos are done.</Muted>
       </Card>
     </Screen>
+  );
+}
+
+/** ATM IDs and branch GPS — the engineer fills these at the site (admin may leave them blank). */
+function SiteEditor({ branch }) {
+  const [open, setOpen] = useState(!(branch.atmIds || []).length && branch.lat === null);
+  const [atm, setAtm] = useState((branch.atmIds || []).join(', '));
+  const [busy, setBusy] = useState(false);
+  const hasGps = branch.lat !== null && branch.lat !== undefined;
+  const saveAtm = async () => {
+    const ids = [...new Set(atm.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
+    await updateSiteDetails(branch.id, { atmIds: ids });
+    Alert.alert('Saved', ids.length ? `${ids.length} ATM saved — ATM tab is now in the checklist.` : 'No ATM at this branch.');
+  };
+  const saveGps = async () => {
+    setBusy(true);
+    try {
+      const l = await getLocation();
+      await updateSiteDetails(branch.id, { lat: l.lat, lng: l.lng });
+      Alert.alert('Branch location saved', `Lat ${l.lat.toFixed(5)}  Long ${l.lng.toFixed(5)} (±${l.accuracy || '?'} m)`);
+    } catch (e) { Alert.alert('GPS', e.message); } finally { setBusy(false); }
+  };
+  if (!open) return <Pressable onPress={() => setOpen(true)}><Text style={{ color: C.blue, fontWeight: '600', marginTop: 8 }}>✎ Edit ATM IDs / branch location</Text></Pressable>;
+  return (
+    <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: C.line }}>
+      <Field label="ATM IDs at this branch (comma separated, blank = no ATM)" value={atm} onChange={setAtm} placeholder="e.g. S1BW016025, S1BW016026" />
+      <Btn kind="ghost" small title="Save ATM IDs" onPress={saveAtm} />
+      <Muted style={{ marginTop: 10 }}>Branch GPS: {hasGps ? `${Number(branch.lat).toFixed(5)}, ${Number(branch.lng).toFixed(5)}` : 'not set — stand at the branch entrance and save'}</Muted>
+      <Btn kind="ghost" small busy={busy} title={hasGps ? '📍 Update branch location to my GPS' : '📍 Save my GPS as branch location'} onPress={saveGps} style={{ marginTop: 6 }} />
+      <Pressable onPress={() => setOpen(false)}><Muted style={{ textAlign: 'center', marginTop: 8 }}>Close</Muted></Pressable>
+    </View>
   );
 }

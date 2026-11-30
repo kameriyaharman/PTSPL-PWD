@@ -29,7 +29,9 @@ export default function ActivityForm() {
   }, [rid, code, area]);
 
   const cfg = acts ? acts.activities.find((x) => x.code === code) : null;
-  const planned = r && cfg ? plannedFor(r, code, area, branches) : null;
+  const pl = r && cfg ? plannedFor(r, code, area, branches) : { qty: null, fixed: false };
+  const plannedEditable = !pl.fixed && cfg && cfg.billable !== false;
+  const planned = plannedEditable && e && e.plannedQtyInput !== undefined && e.plannedQtyInput !== '' ? Number(e.plannedQtyInput) : (pl.qty ?? (e && e.plannedQty !== undefined ? e.plannedQty : null));
   const photos = r ? (r.photos || []).filter((p) => p.code === code && p.area === area && (p.kind || 'ACTIVITY') === 'ACTIVITY') : [];
   const entry = e ? { ...e, plannedQty: planned, photos: photos.map((p) => ({ key: p.key, id: p.serverId, uri: p.uri })) } : null;
   const res = cfg && entry ? validate(cfg, entry, { limits: acts.limits }) : null;
@@ -101,7 +103,9 @@ export default function ActivityForm() {
         <Select label="Work status" req value={STATUS_LABEL[e.applicable === false ? 'NOT_APPLICABLE' : e.status]} options={STATUSES.map((s) => STATUS_LABEL[s])}
           onChange={(l) => { const s = STATUSES.find((x) => STATUS_LABEL[x] === l); setE({ ...e, status: s, applicable: s !== 'NOT_APPLICABLE' }); }} />
         <Row>
-          <View style={{ flex: 1 }}><Field label="Planned qty (BOQ)" value={planned ?? '—'} editable={false} /></View>
+          <View style={{ flex: 1 }}>{plannedEditable && can
+            ? <Field label="Planned qty (enter)" keyboard="num" placeholder={pl.qty === null ? 'not given by admin' : ''} value={e.plannedQtyInput !== undefined ? e.plannedQtyInput : planned} onChange={(v) => setE({ ...e, plannedQtyInput: v })} />
+            : <Field label="Planned qty (BOQ)" value={planned ?? '—'} editable={false} />}</View>
           <View style={{ flex: 1 }}>
             {cfg.billable === false ? <Field label="Actual installed" value="—" editable={false} />
               : cfg.qtyExpr ? <Field label="Actual installed (auto)" value={nonExec ? 0 : res.qty} editable={false} />
