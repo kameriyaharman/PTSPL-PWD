@@ -49,9 +49,15 @@ const can = (user, perm) => PERMS[perm].includes(user.role);
 const need = (perm) => (req, res, next) => (can(req.user, perm) ? next() : res.status(403).json({ error: 'Not permitted for your role' }));
 
 /** Apply server-side data scope to a query that has a `branches` alias `b`. */
+/** State match that ignores case and spaces ("Tamil Nadu", "TAMILNADU", "tamil nadu " all match). */
+const normState = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+function whereState(q, col, state) {
+  return q.whereRaw(`regexp_replace(lower(coalesce(${col.split('.').map((x) => '"' + x + '"').join('.')}, '')), '[^a-z]', '', 'g') = ?`, [normState(state)]);
+}
+
 function scopeBranches(q, user, alias = 'b') {
   if (user.role === 'ENGINEER') q.where(alias + '.engineerId', user.id);
-  else if (user.role === 'SUPERVISOR' && user.state) q.where(alias + '.state', user.state);
+  else if (user.role === 'SUPERVISOR' && user.state) whereState(q, alias + '.state', user.state);
   return q;
 }
 
@@ -94,4 +100,4 @@ function haversine(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
-module.exports = { ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };
+module.exports = { normState, whereState, ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };

@@ -4,7 +4,7 @@ const ExcelJS = require('exceljs');
 const db = require('../db');
 const { parseFile } = require('../lib/importer');
 const M = require('../services/masters');
-const { wrap, auth, need, audit, diff, pick, fail, scopeBranches, canSeeBranch } = require('../lib/core');
+const { wrap, auth, need, audit, diff, pick, fail, scopeBranches, canSeeBranch, whereState } = require('../lib/core');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const FIELDS = ['solId', 'name', 'client', 'address', 'city', 'district', 'state', 'pin', 'vertical', 'atmCount', 'atmIds', 'lat', 'lng', 'contacts', 'engineerId', 'targetDate'];
@@ -21,7 +21,7 @@ router.get('/branches', wrap(async (req, res) => {
     .orderBy('b.solId');
   scopeBranches(q, req.user);
   const { state, district, engineerId, search, unassigned } = req.query;
-  if (state) q.where('b.state', state);
+  if (state) whereState(q, 'b.state', state);
   if (district) q.where('b.district', district);
   if (engineerId) q.where('b.engineerId', engineerId);
   if (unassigned === '1') q.whereNull('b.engineerId');

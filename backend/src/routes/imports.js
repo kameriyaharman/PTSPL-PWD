@@ -48,7 +48,7 @@ const KINDS = {
       const creds = [];
       for (const o of rows) {
         const pw = o.password || Math.random().toString(36).slice(2, 10) + 'A1';
-        await trx('users').insert({ empId: o.empId, name: o.name, email: o.email, mobile: o.mobile || null, role: (o.role || 'ENGINEER').toUpperCase(), state: o.state || null, districts: (o.districts || '').split(/[;|]/).map((s) => s.trim()).filter(Boolean), passwordHash: await bcrypt.hash(pw, 10) });
+        await trx('users').insert({ empId: o.empId, name: o.name, email: o.email, mobile: o.mobile || null, role: (o.role || 'ENGINEER').toUpperCase(), state: o.state ? o.state.trim().replace(/\s+/g, ' ') : null, districts: (o.districts || '').split(/[;|]/).map((s) => s.trim()).filter(Boolean), passwordHash: await bcrypt.hash(pw, 10) });
         creds.push({ empId: o.empId, email: o.email, password: o.password ? '(as in file)' : pw });
       }
       return { credentials: creds };

@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
-const { wrap, sign, auth, need, audit, diff, pick, fail, ROLES, today } = require('../lib/core');
+const { wrap, sign, auth, need, audit, diff, pick, fail, ROLES, today, whereState } = require('../lib/core');
 
 const PUBLIC = ['id', 'empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active', 'lastLoginAt', 'createdAt'];
 
@@ -31,8 +31,8 @@ router.post('/auth/change-password', auth, wrap(async (req, res) => {
 router.get('/users', auth, need('ops'), wrap(async (req, res) => {
   const q = db('users').select(PUBLIC).orderBy('name');
   if (req.query.role) q.where('role', req.query.role);
-  if (req.query.state) q.where('state', req.query.state);
-  if (req.user.role === 'SUPERVISOR' && req.user.state) q.where('state', req.user.state);
+  if (req.query.state) whereState(q, 'state', req.query.state);
+  if (req.user.role === 'SUPERVISOR' && req.user.state) whereState(q, 'state', req.user.state);
   const users = await q;
   const ids = users.map((u) => u.id);
   const sites = await db('branches').whereIn('engineerId', ids).groupBy('engineerId').select('engineerId').count('* as n');
