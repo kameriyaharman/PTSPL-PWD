@@ -11,8 +11,8 @@ async function run() {
   for (const a of ACTS) {
     const exists = await db('activity_master').where({ code: a.code }).first();
     if (!exists) {
-      const { code, name, ...config } = a;
-      await db('activity_master').insert({ code, version: 1, name, config: JSON.stringify({ name, ...config }) });
+      const { code, name, inactive, ...config } = a;
+      await db('activity_master').insert({ code, version: 1, name, config: JSON.stringify({ name, ...config }), active: !inactive });
     }
   }
   await db('settings').insert({ key: 'limits', value: JSON.stringify(DEFAULT_LIMITS) }).onConflict('key').ignore();
@@ -128,6 +128,22 @@ async function oneTimeActivityFixes() {
     // 03 Tactile strips: counter area is inside the branch — locations are Entrance / Branch / Lift / ATM
     { key: 'fix:act-03-location', code: '03', change: swapOptions(['Entrance', 'Counter', 'ATM'], ['Entrance', 'Branch', 'Lift', 'ATM']), note: 'Installation location: Entrance / Branch / Lift / ATM' },
   ];
+  // Client field feedback 1 Dec 2026 — republish these modules from the shipped master (each gets a new version)
+  const SYNC = { key: 'fix:act-feedback-2026-12-01', codes: ['03', '04', '05', '06', '07', '08', '09', '10'],
+    note: 'Tactile locations Entrance/Branch/Lift/ATM + 3 photo stages; language multi-select; artwork/counter/location fields removed; 06 Floor Stickers retired (07 Priority + 08 Teller cover it)' };
+  if (!(await db('settings').where({ key: SYNC.key }).first())) {
+    let n = 0;
+    for (const a of ACTS.filter((x) => SYNC.codes.includes(x.code))) {
+      const cur = await db('activity_master').where({ code: a.code }).orderBy('version', 'desc').first();
+      if (!cur) continue;
+      const { code, name, inactive, ...config } = a;
+      await db('activity_master').insert({ code, version: cur.version + 1, name, config: JSON.stringify({ name, ...config }), active: !inactive });
+      await db('audit_log').insert({ userName: 'system', action: 'Activity master updated', entity: 'activity', recordId: `${code} v${cur.version + 1}`, after: JSON.stringify({ note: SYNC.note }) });
+      n++;
+    }
+    await db('settings').insert({ key: SYNC.key, value: JSON.stringify({ at: new Date().toISOString(), versions: n }) });
+    console.log(`Activity fix ${SYNC.key}: ${n} new versions`);
+  }
   for (const f of FIXES) {
     if (await db('settings').where({ key: f.key }).first()) continue;
     const cur = await db('activity_master').where({ code: f.code }).orderBy('version', 'desc').first();

@@ -5,7 +5,7 @@ import { Page, Card, F, useAsync, Badge } from '@/lib/ui';
 import { compute, allFields, gradientLabel } from '@/lib/engine/activity';
 import { check } from '@/lib/engine/expr';
 
-const TYPES = ['number', 'yesno', 'select', 'text', 'formula', 'rows', 'checklist'];
+const TYPES = ['number', 'yesno', 'select', 'multiselect', 'text', 'formula', 'rows', 'checklist'];
 const LIMIT_LABELS = { gradient: 'Ramp gradient 1:x (min)', hr_dia: 'Handrail Ø mm', hr_h_min: 'Handrail height min mm', hr_h_max: 'Handrail height max mm', lux_min: 'Lux min', lux_max: 'Lux max', wc_width: 'Wheelchair width mm', wc_length: 'Wheelchair length mm', gps_distance: 'GPS distance max m' };
 
 export default function ActivityMaster() {
@@ -56,7 +56,7 @@ export default function ActivityMaster() {
                 <td><input type="checkbox" checked={!!f.required} onChange={(e) => upSec(si, fi, { required: e.target.checked })} disabled={f.type === 'formula'} /></td>
                 <td>
                   {f.type === 'formula' && <><input value={f.expr || ''} onChange={(e) => upSec(si, fi, { expr: e.target.value })} style={{ width: 300 }} /><ExprErr e={f.expr} /></>}
-                  {f.type === 'select' && <input value={(f.options || []).join(', ')} onChange={(e) => upSec(si, fi, { options: e.target.value.split(',').map((x) => x.trim()) })} style={{ width: 300 }} placeholder="Option A, Option B" />}
+                  {(f.type === 'select' || f.type === 'multiselect') && <input value={(f.options || []).join(', ')} onChange={(e) => upSec(si, fi, { options: e.target.value.split(',').map((x) => x.trim()) })} style={{ width: 300 }} placeholder="Option A, Option B" />}
                   {f.type === 'checklist' && <input value={(f.items || []).join(', ')} onChange={(e) => upSec(si, fi, { items: e.target.value.split(',').map((x) => x.trim()) })} style={{ width: 300 }} />}
                   {f.type === 'rows' && <div className="small"><input value={f.rowExpr || ''} onChange={(e) => upSec(si, fi, { rowExpr: e.target.value })} style={{ width: 300 }} placeholder="row formula e.g. length * width" /><ExprErr e={f.rowExpr} /><div className="muted">Row fields: {(f.rowFields || []).map((r) => `${r.key}(${r.type})`).join(', ')} · totals as <code>{f.key}_total</code>, <code>{f.key}_count</code></div></div>}
                 </td>

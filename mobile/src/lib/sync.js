@@ -33,14 +33,14 @@ async function handle(item) {
       const id = needServer();
       const e = rep.activities[p.code + '|' + p.area];
       if (!e) return;
-      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty, plannedQty: e.plannedQtyInput } });
+      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty } });
       await S.patchReport(rep.localId, (cur) => ({ activities: { ...cur.activities, [p.code + '|' + p.area]: { ...cur.activities[p.code + '|' + p.area], flags: r.activity.flags, actualQty: r.activity.actualQty, serverIssues: r.issues } } }));
       return;
     }
     case 'UPLOAD_PHOTO': {
       const photo = rep ? rep.photos.find((x) => x.clientId === p.clientId) : p.photo;
       if (!photo || photo.serverId) return;
-      const extra = rep ? { reportId: needServer() } : {};
+      const extra = rep ? { reportId: needServer(), ...(photo.append ? { append: 'true' } : {}) } : {};
       const saved = await api('/photos', { method: 'POST', form: photoForm(photo, extra), timeout: 120000 });
       if (rep) {
         await S.patchReport(rep.localId, (cur) => ({ photos: cur.photos.map((x) => (x.clientId === p.clientId ? { ...x, serverId: saved.id } : x)) }));
@@ -48,6 +48,9 @@ async function handle(item) {
       }
       return saved;
     }
+    case 'DELETE_PHOTO':
+      try { await api(`/photos/${p.serverId}`, { method: 'DELETE' }); } catch (x) { if (x.status !== 404) throw x; }
+      return;
     case 'UPDATE_REPORT':
       await api(`/reports/${needServer()}`, { method: 'PUT', body: p.body });
       return;

@@ -100,7 +100,7 @@ module.exports = [
       ] },
     ],
     qtyExpr: 'area',
-    photos: [ph('p1', 'Existing floor', 'PRE'), ph('p2', 'Installation in progress', 'WIP'), ph('p3', 'Completed tactile route', 'POST'), ph('p4', 'Close-up of installed strips', 'POST')],
+    photos: [ph('p1', 'Existing floor', 'PRE'), ph('p2', 'Installation in progress', 'WIP'), ph('p3', 'After completion', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
@@ -108,7 +108,7 @@ module.exports = [
     measure: '{tiles} tiles · {total_studs} studs',
     sections: [
       { title: 'Warning Studs', fields: [
-        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Ramp', 'ATM', 'Other'], required: true },
+        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Branch', 'Lift', 'ATM'], required: true },
         { key: 'stud_dia_mm', label: 'Stud dia', unit: 'mm', type: 'number', default: 25 },
         { key: 'studs_per_tile', label: 'Studs per tile', type: 'number', default: 36 },
         { key: 'tile_len_mm', label: 'Tile length', unit: 'mm', type: 'number', required: true, default: 300 },
@@ -125,7 +125,7 @@ module.exports = [
     ],
     qtyExpr: 'area',
     checks: [{ key: 'fixed', label: 'Properly fixed', expr: 'q_fixed == 1', level: 'error', message: 'Studs not verified as properly fixed' }],
-    photos: [ph('p1', 'Before installation', 'PRE'), ph('p2', 'During installation', 'WIP'), ph('p3', 'Completed warning surface', 'POST'), ph('p4', 'Close-up', 'POST')],
+    photos: [ph('p1', 'Existing floor', 'PRE'), ph('p2', 'Installation in progress', 'WIP'), ph('p3', 'After completion', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
@@ -134,15 +134,14 @@ module.exports = [
     sections: [{ title: 'Signage Details', fields: [
       { key: 'signs', label: 'Signage list (type-wise)', type: 'rows', rowExpr: 'qty', required: true,
         rowFields: [{ key: 'type', label: 'Signage type', type: 'select', options: ['Accessible entrance', 'Accessible toilet', 'Wheelchair route', 'Priority counter', 'Ramp', 'Other'] }, { key: 'location', label: 'Location', type: 'text' }, { key: 'qty', label: 'Qty', type: 'number' }] },
-      { key: 'language', label: 'Language', type: 'select', options: LANG, required: true },
-      { key: 'artwork', label: 'Approved artwork', type: YN, required: true },
+      { key: 'language', label: 'Language', type: 'multiselect', options: LANG, required: true },
     ] }],
     qtyExpr: 'signs_total',
     photos: [ph('p1', 'Existing location', 'PRE'), ph('p2', 'Signage installation', 'WIP', false), ph('p3', 'Completed signage — all', 'POST'), ph('p4', 'Close-up showing readability', 'POST', false)],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
-    code: '06', name: 'Floor Directional Stickers', short: 'Floor Stickers', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Floor Stickers', boqCode: 'B-06',
+    code: '06', name: 'Floor Directional Stickers', short: 'Floor Stickers', inactive: true, appliesTo: ['BRANCH'], uom: 'Nos', group: 'Floor Stickers', boqCode: 'B-06',
     sections: [{ title: 'Details', fields: [
       { key: 'description', label: 'Sticker description', type: 'text' },
       { key: 'direction', label: 'Direction indicated / placement', type: 'text', required: true },
@@ -157,8 +156,7 @@ module.exports = [
   {
     code: '07', name: 'Priority Counter Floor Stickers', short: 'Priority Stickers', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Floor Stickers', boqCode: 'B-07',
     sections: [{ title: 'Details', fields: [
-      { key: 'location', label: 'Priority counter location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
       { key: 'condition', label: 'Sticker condition', type: 'select', options: COND },
     ] }],
@@ -169,8 +167,7 @@ module.exports = [
   {
     code: '08', name: 'Teller Counter Floor Stickers', short: 'Teller Stickers', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Floor Stickers', boqCode: 'B-08',
     sections: [{ title: 'Details', fields: [
-      { key: 'location', label: 'Teller counter location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
       { key: 'condition', label: 'Sticker condition', type: 'select', options: COND },
     ] }],
@@ -181,11 +178,9 @@ module.exports = [
   {
     code: '09', name: 'Acrylic May I Help You Signboard', short: 'May I Help You', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Acrylic Boards', boqCode: 'B-09',
     sections: [{ title: 'Details', fields: [
-      { key: 'counter', label: 'Installation counter', type: 'text' },
       { key: 'dimensions', label: 'Approved dimensions', type: 'text' },
-      { key: 'language', label: 'Language', type: 'select', options: LANG },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
-      { key: 'artwork', label: 'Artwork verified', type: YN, required: true },
+      { key: 'language', label: 'Language', type: 'multiselect', options: LANG },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
     ] }],
     qtyExpr: 'installed',
     photos: [ph('p1', 'Counter before installation', 'PRE'), ph('p2', 'Completed signboard', 'POST'), ph('p3', 'Close-up of text & finish', 'POST', false)],
@@ -196,7 +191,7 @@ module.exports = [
     sections: [{ title: 'Details', fields: [
       { key: 'identified', label: 'Priority counter identified', type: YN, required: true },
       { key: 'dimensions', label: 'Signboard dimensions', type: 'text' },
-      { key: 'language', label: 'Approved language', type: 'select', options: LANG },
+      { key: 'language', label: 'Approved language', type: 'multiselect', options: LANG },
       { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
       { key: 'condition', label: 'Installation condition', type: 'select', options: COND },

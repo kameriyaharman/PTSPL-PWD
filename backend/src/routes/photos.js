@@ -79,7 +79,7 @@ router.post('/photos', auth, upload.single('file'), wrap(async (req, res) => {
     refType: b.refType || null, refId: b.refId ? Number(b.refId) : null,
   };
   // one photo per required slot: a retake replaces the previous one
-  if (report && kind === 'ACTIVITY' && row.photoKey) {
+  if (report && kind === 'ACTIVITY' && row.photoKey && String(b.append) !== 'true') {
     const old = await db('photos').where({ reportId: report.id, kind, activityCode: row.activityCode, workArea: row.workArea, photoKey: row.photoKey });
     if (old.length) await db('photos').whereIn('id', old.map((o) => o.id)).del();
   }

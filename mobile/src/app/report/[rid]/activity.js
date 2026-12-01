@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as S from '../../../lib/store';
@@ -14,6 +14,7 @@ export default function ActivityForm() {
   const [branches, setBranches] = useState([]);
   const [e, setE] = useState(null);
   const [saving, setSaving] = useState(false);
+  const tabs = useRef(null);
 
   useEffect(() => {
     (async () => {
@@ -30,8 +31,8 @@ export default function ActivityForm() {
 
   const cfg = acts ? acts.activities.find((x) => x.code === code) : null;
   const pl = r && cfg ? plannedFor(r, code, area, branches) : { qty: null, fixed: false };
-  const plannedEditable = !pl.fixed && cfg && cfg.billable !== false;
-  const planned = plannedEditable && e && e.plannedQtyInput !== undefined && e.plannedQtyInput !== '' ? Number(e.plannedQtyInput) : (pl.qty ?? (e && e.plannedQty !== undefined ? e.plannedQty : null));
+  // planned qty comes only from admin's BOQ; engineers just record what was installed
+  const planned = pl.fixed ? pl.qty : null;
   const photos = r ? (r.photos || []).filter((p) => p.code === code && p.area === area && (p.kind || 'ACTIVITY') === 'ACTIVITY') : [];
   const entry = e ? { ...e, plannedQty: planned, photos: photos.map((p) => ({ key: p.key, id: p.serverId, uri: p.uri })) } : null;
   const res = cfg && entry ? validate(cfg, entry, { limits: acts.limits }) : null;
@@ -72,27 +73,34 @@ export default function ActivityForm() {
     try {
       const ph = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery });
       if (!ph) return;
-      const old = (await S.getReport(rid)).photos.filter((x) => x.code === code && x.area === area && x.key === p.key);
-      old.forEach((o) => o.uri && S.deleteLocalFile(o.uri));
-      await S.patchReport(rid, (cur) => ({ photos: [...cur.photos.filter((x) => !(x.code === code && x.area === area && x.key === p.key && (x.kind || 'ACTIVITY') === 'ACTIVITY')), ph] }));
+      // several photos per stage are allowed — each new one is added, nothing is replaced
+      await S.patchReport(rid, (cur) => ({ photos: [...cur.photos, { ...ph, append: true }] }));
       await S.enqueue('UPLOAD_PHOTO', { localId: rid, clientId: ph.clientId });
       setR(await S.getReport(rid));
     } catch (x) { Alert.alert('Photo', x.message); }
+  };
+  const removePhoto = (ph) => {
+    if (!can) return;
+    Alert.alert('Remove photo?', ph.label || '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: async () => {
+      await S.patchReport(rid, (cur) => ({ photos: cur.photos.filter((x) => x.clientId !== ph.clientId) }));
+      if (ph.uri) S.deleteLocalFile(ph.uri);
+      if (ph.serverId) await S.enqueue('DELETE_PHOTO', { localId: rid, serverId: ph.serverId });
+      setR(await S.getReport(rid));
+    } }]);
   };
   const photoSlots = nonExec ? [{ key: 'support', label: 'Supporting GPS photo', stage: 'PRE' }] : cfg.photos;
 
   return (
     <Screen title={`${cfg.code} · ${cfg.short || cfg.name}`} sub={`SOL ${r.branch.solId} · ${r.branch.name} · ${area === 'ATM' ? 'ATM' : 'Branch'}`}
       footer={can ? <><Btn kind="ghost" title="Save Draft" busy={saving} onPress={() => save(false)} /><Btn title={next ? 'Save & Next →' : 'Save'} busy={saving} onPress={() => save(true)} /></> : null}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+      <ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
         {list.map((a) => {
           const s = (r.activities[a.code + '|' + area] || {}).status;
-          return <Pressable key={a.code} onPress={() => router.replace(`/report/${rid}/activity?code=${a.code}&area=${area}`)} style={{ paddingHorizontal: 10, paddingVertical: 6, marginRight: 6, borderRadius: 8, backgroundColor: a.code === code ? C.navy : '#fff', borderWidth: 1, borderColor: C.line }}>
+          return <Pressable key={a.code} onLayout={a.code === code ? (ev) => tabs.current && tabs.current.scrollTo({ x: Math.max(0, ev.nativeEvent.layout.x - 40), animated: false }) : undefined} onPress={() => router.replace(`/report/${rid}/activity?code=${a.code}&area=${area}`)} style={{ paddingHorizontal: 10, paddingVertical: 6, marginRight: 6, borderRadius: 8, backgroundColor: a.code === code ? C.navy : '#fff', borderWidth: 1, borderColor: C.line }}>
             <Text style={{ color: a.code === code ? '#fff' : C.ink, fontSize: 12, fontWeight: '600' }}>{s && s !== 'NOT_STARTED' ? '✓ ' : ''}{a.code} {a.short || a.name}</Text>
           </Pressable>;
         })}
       </ScrollView>
-      <Muted style={{ marginBottom: 8 }}>Module {cfg.code}/22 · v{cfg.version}</Muted>
 
       <Card title="Common details">
         <Muted style={{ marginBottom: 10 }}>{r.branch.name} · SOL {r.branch.solId} · {r.branch.city || ''} · Work area: {area === 'ATM' ? 'ATM' : 'Branch'}</Muted>
@@ -103,9 +111,7 @@ export default function ActivityForm() {
         <Select label="Work status" req value={STATUS_LABEL[e.applicable === false ? 'NOT_APPLICABLE' : e.status]} options={STATUSES.map((s) => STATUS_LABEL[s])}
           onChange={(l) => { const s = STATUSES.find((x) => STATUS_LABEL[x] === l); setE({ ...e, status: s, applicable: s !== 'NOT_APPLICABLE' }); }} />
         <Row>
-          <View style={{ flex: 1 }}>{plannedEditable && can
-            ? <Field label="Planned qty (enter)" keyboard="num" placeholder={pl.qty === null ? 'not given by admin' : ''} value={e.plannedQtyInput !== undefined ? e.plannedQtyInput : planned} onChange={(v) => setE({ ...e, plannedQtyInput: v })} />
-            : <Field label="Planned qty (BOQ)" value={planned ?? '—'} editable={false} />}</View>
+          {planned !== null && <View style={{ flex: 1 }}><Field label="Planned qty (BOQ)" value={planned} editable={false} /></View>}
           <View style={{ flex: 1 }}>
             {cfg.billable === false ? <Field label="Actual installed" value="—" editable={false} />
               : cfg.qtyExpr ? <Field label="Actual installed (auto)" value={nonExec ? 0 : res.qty} editable={false} />
@@ -130,20 +136,28 @@ export default function ActivityForm() {
       )}
 
       <Card title={nonExec ? (e.status === 'NOT_APPLICABLE' ? 'Supporting photo (optional)' : 'Supporting photo') : 'GPS photos'}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-          {photoSlots.map((p, i) => {
-            const have = photos.find((x) => x.key === p.key);
-            return <GpsPhoto key={p.key} p={have || { stage: p.stage }} solId={r.branch.solId} label={`${i + 1}. ${p.label}${p.required === false ? ' (optional)' : ''}`}
-              onPress={() => takePhoto(p, false)} onLong={() => takePhoto(p, true)} />;
-          })}
-        </View>
-        <Muted>Tap to capture with GPS camera · long-press to pick from gallery</Muted>
+        {photoSlots.map((p, i) => {
+          const have = photos.filter((x) => x.key === p.key);
+          return (
+            <View key={p.key} style={{ marginBottom: 12 }}>
+              <Text style={{ fontWeight: '700', marginBottom: 6 }}>{i + 1}. {p.label}{p.required === false || (nonExec && e.status === 'NOT_APPLICABLE') ? ' (optional)' : ''}{have.length ? `  · ${have.length} photo${have.length > 1 ? 's' : ''}` : ''}</Text>
+              {have.length > 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                {have.map((ph, k) => <GpsPhoto key={ph.clientId || k} p={ph} solId={r.branch.solId} label={`${p.label} ${have.length > 1 ? k + 1 : ''}`} onPress={() => removePhoto(ph)} onLong={() => removePhoto(ph)} />)}
+              </View>}
+              {can && <Row style={{ gap: 8 }}>
+                <View style={{ flex: 1 }}><Btn small kind="ghost" title={have.length ? '📷 Add more' : '📷 Camera'} onPress={() => takePhoto(p, false)} /></View>
+                <View style={{ flex: 1 }}><Btn small kind="ghost" title="🖼 Gallery" onPress={() => takePhoto(p, true)} /></View>
+              </Row>}
+            </View>
+          );
+        })}
+        <Muted>You can add several photos at each stage · tap a photo to remove it</Muted>
       </Card>
 
-      <Card title="Remarks">
+      {(nonExec || e.remarks || res.issues.some((i) => i.code === 'remarks')) && <Card title="Remarks">
         <Field value={e.remarks} onChange={(v) => setE({ ...e, remarks: v })} multiline placeholder={planned ? `Actual ${res.qty} vs planned ${planned}…` : 'Observations'} editable={can} />
-        <Muted>Remarks mandatory when actual ≠ planned or a reading is flagged.</Muted>
-      </Card>
+        <Muted>{nonExec ? 'Explain why this item is not done.' : 'Required because actual ≠ planned or a reading is flagged.'}</Muted>
+      </Card>}
 
       {res.issues.length > 0 && (
         <Card title="Before marking Completed">
@@ -159,6 +173,23 @@ function FieldInput({ f, v, set, res, can }) {
     case 'number': return <Field label={f.label} unit={f.unit} req={f.required} keyboard="num" value={v} onChange={set} editable={can} />;
     case 'text': return <Field label={f.label} req={f.required} value={v} onChange={set} editable={can} />;
     case 'yesno': return <YesNo label={f.label} req={f.required} value={v} onChange={can ? set : () => {}} />;
+    case 'multiselect': {
+      const sel = Array.isArray(v) ? v : v ? [v] : [];
+      const opts = f.options || [];
+      const all = opts.length > 0 && opts.every((o) => sel.includes(o));
+      const toggle = (o) => set(sel.includes(o) ? sel.filter((x) => x !== o) : [...sel, o]);
+      return (
+        <View style={{ marginBottom: 12 }}>
+          <Label req={f.required}>{f.label} (select one or more)</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[...opts, 'All'].map((o) => { const on = o === 'All' ? all : sel.includes(o); return (
+              <Pressable key={o} disabled={!can} onPress={() => (o === 'All' ? set(all ? [] : [...opts]) : toggle(o))} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: on ? C.navy : C.line, backgroundColor: on ? C.navy : '#fff' }}>
+                <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '600' }}>{on ? '✓ ' : ''}{o}</Text>
+              </Pressable>); })}
+          </View>
+        </View>
+      );
+    }
     case 'select': return (f.options || []).length <= 4 ? <Seg label={f.label} req={f.required} options={f.options} value={v} onChange={can ? set : () => {}} /> : <Select label={f.label} req={f.required} options={f.options} value={v} onChange={set} />;
     case 'formula': {
       const c = res.computed[f.key];

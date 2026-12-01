@@ -31,6 +31,7 @@ function fmtVal(f, v, computed) {
   if (f.type === 'formula') { const c = computed[f.key]; return f.display === 'ratio' ? E.gradientLabel(c) : c === undefined ? '—' : String(c) + (f.unit ? ' ' + f.unit : ''); }
   if (v === undefined || v === null || v === '') return '—';
   if (f.type === 'yesno') return v === true || v === 'yes' ? 'Yes' : 'No';
+  if (Array.isArray(v) && f.type === 'multiselect') return v.join(', ') || '—';
   if (f.type === 'rows') return `${v.length} row(s)`;
   if (f.type === 'checklist') return `${v.filter((i) => i && i.installed).length}/${(f.items || []).length} installed`;
   return String(v) + (f.unit ? ' ' + f.unit : '');
@@ -66,7 +67,7 @@ async function reportPdf(reportId) {
   // every active activity for the reported work areas — saved ones with their data, the rest shown as pending
   const items = [];
   for (const area of R.areasFor(report, branch)) {
-    for (const c of latest.filter((x) => x.active !== false && (x.appliesTo || ['BRANCH']).includes(area))) {
+    for (const c of latest.filter((x) => (x.active !== false || full.activities.some((y) => y.activityCode === x.code && y.workArea === area)) && (x.appliesTo || ['BRANCH']).includes(area))) {
       const a = full.activities.find((x) => x.activityCode === c.code && x.workArea === area);
       const conf = a ? byVersion[a.activityCode + '@' + a.activityVersion] || c : c;
       const entry = a ? R.entryFrom(a, photos) : { status: 'NOT_STARTED', values: {}, photos: [] };
@@ -218,7 +219,8 @@ async function reportPdf(reportId) {
     let slots;
     if (nonExec) { const sp = mine.find((p) => p.photoKey === 'support') || mine[0]; slots = res.status === 'NOT_APPLICABLE' && !sp ? [] : [{ label: 'Supporting GPS photograph', photo: sp }]; }
     else {
-      slots = (conf.photos || []).map((s) => ({ label: s.label + (s.stage ? ` (${{ PRE: 'Before', WIP: 'During', POST: 'After' }[s.stage] || s.stage})` : ''), photo: mine.find((p) => p.photoKey === s.key) }));
+      slots = [];
+      (conf.photos || []).forEach((s) => { const lbl = s.label + (s.stage ? ` (${{ PRE: 'Before', WIP: 'During', POST: 'After' }[s.stage] || s.stage})` : ''); const got = mine.filter((p) => p.photoKey === s.key); if (got.length) got.forEach((p, k) => slots.push({ label: got.length > 1 ? `${lbl} – ${k + 1}` : lbl, photo: p })); else if (s.required !== false) slots.push({ label: lbl, photo: null }); });
       mine.filter((p) => !(conf.photos || []).some((s) => s.key === p.photoKey)).forEach((p) => slots.push({ label: p.label || 'Additional photograph', photo: p }));
     }
     await photoCards(slots);
