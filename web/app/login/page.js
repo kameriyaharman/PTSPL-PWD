@@ -19,8 +19,9 @@ export default function Login() {
   return (
     <div className="login">
       <form className="box" onSubmit={submit}>
-        <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--navy)' }}>PTSPL · PWD Accessibility ERP</div>
-        <div className="muted small" style={{ marginBottom: 18 }}>Admin web control panel</div>
+        <img src="/ptspl-logo.png" alt="Premium Tech Solutions Pvt. Ltd." style={{ width: '100%', maxWidth: 300, display: 'block', margin: '0 auto 14px' }} />
+        <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--navy)', textAlign: 'center' }}>PWD Accessibility ERP</div>
+        <div className="muted small" style={{ marginBottom: 18, textAlign: 'center' }}>Web control panel</div>
         {err && <div className="alert">{err}</div>}
         <label className="f" style={{ marginBottom: 10 }}>Employee ID / Email<input value={login} onChange={(e) => setLogin(e.target.value)} autoFocus required /></label>
         <label className="f" style={{ marginBottom: 16 }}>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>

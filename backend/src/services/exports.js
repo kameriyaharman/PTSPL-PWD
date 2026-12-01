@@ -84,12 +84,12 @@ async function reportPdf(reportId) {
   const txt = (v) => (v === undefined || v === null || v === '' ? '—' : String(v));
 
   // ---- header (logo + company) and title band
-  const top = 36;
-  if (fs.existsSync(LOGO)) { try { doc.image(LOGO, L, top, { fit: [150, 50] }); } catch (e) { /* ignore */ } }
-  doc.font('B').fontSize(17).fillColor(NAVY).text(COMPANY, L + 162, top, { width: W - 162 });
-  doc.font('R').fontSize(7.5).fillColor(GREY).text(ADDRESS, L + 162, doc.y + 2, { width: W - 162 });
-  doc.font('B').fontSize(7.5).fillColor(BLUE).text('HVAC  |  FACILITY  |  ENERGY  |  SOLUTIONS', L + 162, doc.y + 3, { width: W - 162, characterSpacing: 0.6 });
-  let y = Math.max(doc.y, top + 52) + 8;
+  const top = 30;
+  if (fs.existsSync(LOGO)) { try { doc.image(LOGO, L, top, { fit: [230, 66] }); } catch (e) { /* ignore */ } }
+  else doc.font('B').fontSize(17).fillColor(NAVY).text(COMPANY, L, top + 14, { width: 300 });
+  doc.font('B').fontSize(8).fillColor(NAVY).text(COMPANY, L + W - 220, top + 14, { width: 220, align: 'right' });
+  doc.font('R').fontSize(7.2).fillColor(GREY).text(ADDRESS, L + W - 220, doc.y + 2, { width: 220, align: 'right' });
+  let y = Math.max(doc.y, top + 66) + 8;
   doc.moveTo(L, y).lineTo(L + W, y).lineWidth(1.5).strokeColor(BLUE).stroke(); doc.lineWidth(1);
   y += 12;
   doc.rect(L, y, W, 56).fill(NAVY); doc.rect(L, y, 5, 56).fill(ORANGE);
@@ -313,12 +313,14 @@ async function utilisationPdf(reportId) {
       r.forEach((c, i) => { doc.text(String(c), x + 3, y + 3, { width: widths[i] - 6 }); x += widths[i]; }); doc.y = y + h; });
     doc.x = 40; doc.moveDown(0.5);
   };
+  const brand = () => { if (fs.existsSync(LOGO)) { try { doc.image(LOGO, 40, 30, { fit: [170, 48] }); } catch (e) { /* ignore */ } } doc.moveTo(40, 84).lineTo(40 + W, 84).lineWidth(1).strokeColor('#1d5fa8').stroke(); doc.x = 40; doc.y = 94; };
+  brand();
   doc.font('B').fontSize(12).fillColor(NAVY).text('MATERIAL UTILISATION & ACTUAL MEASUREMENT SHEET', { align: 'center' });
   doc.font('R').fontSize(9).fillColor('#0f172a').text(`SOL ${branch.solId} · ${branch.name} · ${(branch.atmIds || []).join(', ') || 'No ATM'} · ${report.reportNo} · Rev ${report.revision}`, { align: 'center' });
   doc.moveDown(0.8);
   utilTable(doc, table, cons);
   ackBlock(doc, 'I acknowledge the above measurements & completion.');
-  doc.addPage();
+  doc.addPage(); brand();
   doc.font('B').fontSize(12).fillColor(NAVY).text('BRANCH MANAGER WORK COMPLETION & SIGN-OFF', { align: 'center' });
   doc.font('R').fontSize(9).fillColor('#0f172a').text(`SOL ${branch.solId} · ${branch.name} · ${report.reportNo}`, { align: 'center' }); doc.moveDown(0.8);
   const bm = report.bm || {};
@@ -335,11 +337,12 @@ async function reportPpt(reportId) {
   const { full, cons, acts } = await gather(reportId);
   const { report, branch, photos } = full;
   const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
-  const title = (s, t, sub) => { s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.8, fill: { color: '0F2A4A' } }); s.addText(t, { x: 0.4, y: 0.12, w: 10, h: 0.56, fontSize: 20, bold: true, color: 'FFFFFF' }); s.addText(sub || `SOL ${branch.solId} · ${branch.name}`, { x: 8.5, y: 0.12, w: 4.5, h: 0.56, fontSize: 11, color: 'CBD5E1', align: 'right' }); };
+  const title = (s, t, sub) => { s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.8, fill: { color: '0F2A4A' } }); s.addText(t, { x: 0.4, y: 0.12, w: 10, h: 0.56, fontSize: 20, bold: true, color: 'FFFFFF' }); s.addText(sub || `SOL ${branch.solId} · ${branch.name}`, { x: 7.0, y: 0.12, w: 4.2, h: 0.56, fontSize: 11, color: 'CBD5E1', align: 'right' }); if (fs.existsSync(LOGO)) { s.addShape(pptx.ShapeType.rect, { x: 11.35, y: 0.1, w: 1.85, h: 0.6, fill: { color: 'FFFFFF' } }); s.addImage({ path: LOGO, x: 11.4, y: 0.13, w: 1.75, h: 0.5 }); } };
   let s = pptx.addSlide();
   s.background = { color: '0F2A4A' };
-  s.addText(COMPANY, { x: 0.5, y: 1.6, w: 12.3, h: 0.6, fontSize: 22, bold: true, color: 'FFFFFF', align: 'center' });
-  s.addText('PWD Accessibility — Consolidated Branch & ATM Report', { x: 0.5, y: 2.3, w: 12.3, h: 0.5, fontSize: 18, color: 'CBD5E1', align: 'center' });
+  if (fs.existsSync(LOGO)) { s.addShape(pptx.ShapeType.roundRect, { x: 3.9, y: 0.55, w: 5.5, h: 1.75, fill: { color: 'FFFFFF' }, rectRadius: 0.12 }); s.addImage({ path: LOGO, x: 4.1, y: 0.68, w: 5.1, h: 1.45 }); }
+  else s.addText(COMPANY, { x: 0.5, y: 1.6, w: 12.3, h: 0.6, fontSize: 22, bold: true, color: 'FFFFFF', align: 'center' });
+  s.addText('PWD Accessibility — Consolidated Branch & ATM Report', { x: 0.5, y: 2.6, w: 12.3, h: 0.5, fontSize: 18, color: 'CBD5E1', align: 'center' });
   s.addText(`SOL ${branch.solId} · ${branch.name} · ${branch.state || ''}\n${report.reportNo} · Rev ${report.revision} · ${report.status.replace('_', ' ')}`, { x: 0.5, y: 3.3, w: 12.3, h: 1, fontSize: 16, color: 'FFFFFF', align: 'center' });
 
   for (const { a, conf, res } of acts) {

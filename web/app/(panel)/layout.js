@@ -34,7 +34,7 @@ export default function PanelLayout({ children }) {
   return (
     <div className="shell">
       <aside className="side">
-        <div className="brand">PTSPL ERP<small>PWD Accessibility · erp.ptspl.in</small></div>
+        <div className="brand"><span className="brandlogo"><img src="/ptspl-logo.png" alt="Premium Tech Solutions" /></span><small>PWD Accessibility ERP</small></div>
         {NAV.map(([g, items]) => {
           const vis = items.filter((i) => !i[3] || i[3].includes(user.role));
           if (!vis.length) return null;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { View, Text, KeyboardAvoidingView, Platform, Pressable, Image } from 'react-native';
 import { router } from 'expo-router';
 import { api, saveSession, setServer as saveServer, getSession, DEFAULT_SERVER } from '../lib/api';
 import { startAutoSync, syncNow } from '../lib/sync';
@@ -24,6 +24,9 @@ export default function Login() {
   };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.navy, justifyContent: 'center', padding: 22 }}>
+      <View style={{ backgroundColor: '#fff', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 18 }}>
+        <Image source={require('../../assets/ptspl-logo.png')} style={{ width: '100%', height: 80 }} resizeMode="contain" accessibilityLabel="Premium Tech Solutions Pvt. Ltd." />
+      </View>
       <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>PWD Accessibility App</Text>
       <Text style={{ color: '#94a3b8', marginBottom: 24 }}>PTSPL · Equitas SFB · Branch & ATM</Text>
       <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 18 }}>

@@ -13,6 +13,8 @@ h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppe
 .shell { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
 .side { background: var(--navy); color: #cbd5e1; padding: 14px 10px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { color: #fff; font-weight: 700; font-size: 15px; padding: 4px 10px 2px; }
+.brandlogo { display: block; background: #fff; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+.brandlogo img { display: block; width: 100%; height: auto; }
 .brand small { display: block; color: #94a3b8; font-weight: 400; font-size: 11px; }
 .side .grp { font-size: 10.5px; letter-spacing: .08em; color: #7f93ad; margin: 16px 10px 4px; text-transform: uppercase; }
 .side a { display: flex; gap: 8px; align-items: center; color: #dbe4ef; padding: 6px 10px; border-radius: 7px; font-size: 13.3px; }
