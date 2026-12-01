@@ -129,7 +129,7 @@ export default function ActivityForm() {
         </Card>
       )}
 
-      <Card title={nonExec ? 'Supporting photo' : 'GPS photos'}>
+      <Card title={nonExec ? (e.status === 'NOT_APPLICABLE' ? 'Supporting photo (optional)' : 'Supporting photo') : 'GPS photos'}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
           {photoSlots.map((p, i) => {
             const have = photos.find((x) => x.key === p.key);

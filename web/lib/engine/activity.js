@@ -134,7 +134,8 @@ function validate(config, entry, opts) {
   }
   if (NON_EXEC.includes(status)) {
     if (isEmpty(entry.reason)) issues.push({ level: 'error', code: 'reason', msg: STATUS_LABEL[status] + ' needs a reason' });
-    if (!photos.some((p) => p.id || p.uri || p.url)) issues.push({ level: 'error', code: 'support_photo', msg: 'Supporting GPS photo required' });
+    // Not Applicable (e.g. no ramp/rail at this branch) needs no photo; Existing / Not Feasible still need proof
+    if (status !== 'NOT_APPLICABLE' && !photos.some((p) => p.id || p.uri || p.url)) issues.push({ level: 'error', code: 'support_photo', msg: 'Supporting GPS photo required' });
     return { ...res, issues };
   }
 

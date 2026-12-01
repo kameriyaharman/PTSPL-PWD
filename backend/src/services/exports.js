@@ -216,7 +216,7 @@ async function reportPdf(reportId) {
 
     const mine = photos.filter((p) => p.kind === 'ACTIVITY' && p.activityCode === a.activityCode && p.workArea === area);
     let slots;
-    if (nonExec) slots = [{ label: 'Supporting GPS photograph', photo: mine.find((p) => p.photoKey === 'support') || mine[0] }];
+    if (nonExec) { const sp = mine.find((p) => p.photoKey === 'support') || mine[0]; slots = res.status === 'NOT_APPLICABLE' && !sp ? [] : [{ label: 'Supporting GPS photograph', photo: sp }]; }
     else {
       slots = (conf.photos || []).map((s) => ({ label: s.label + (s.stage ? ` (${{ PRE: 'Before', WIP: 'During', POST: 'After' }[s.stage] || s.stage})` : ''), photo: mine.find((p) => p.photoKey === s.key) }));
       mine.filter((p) => !(conf.photos || []).some((s) => s.key === p.photoKey)).forEach((p) => slots.push({ label: p.label || 'Additional photograph', photo: p }));

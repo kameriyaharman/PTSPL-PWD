@@ -30,6 +30,7 @@ async function run() {
   if (process.env.SEED_DEMO === 'true' && !(await db('branches').first())) await demo();
   await oneTimeBranchImports();
   await oneTimeBranchFixes();
+  await oneTimeActivityFixes();
   await db.destroy();
 }
 
@@ -115,3 +116,31 @@ async function demo() {
 
 if (require.main === module) run().catch((e) => { console.error(e); process.exit(1); });
 module.exports = run;
+
+/* One-time activity master changes asked by the client — each publishes a new version (old reports keep theirs). */
+async function oneTimeActivityFixes() {
+  const swapOptions = (from, to) => (cfg) => {
+    let hit = false;
+    const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (Array.isArray(o.options) && JSON.stringify(o.options) === JSON.stringify(from)) { o.options = to; hit = true; } Object.values(o).forEach(walk); } };
+    walk(cfg); return hit;
+  };
+  const FIXES = [
+    // 03 Tactile strips: counter area is inside the branch — locations are Entrance / Branch / Lift / ATM
+    { key: 'fix:act-03-location', code: '03', change: swapOptions(['Entrance', 'Counter', 'ATM'], ['Entrance', 'Branch', 'Lift', 'ATM']), note: 'Installation location: Entrance / Branch / Lift / ATM' },
+  ];
+  for (const f of FIXES) {
+    if (await db('settings').where({ key: f.key }).first()) continue;
+    const cur = await db('activity_master').where({ code: f.code }).orderBy('version', 'desc').first();
+    let applied = false;
+    if (cur) {
+      const cfg = typeof cur.config === 'string' ? JSON.parse(cur.config) : cur.config;
+      if (f.change(cfg)) {
+        await db('activity_master').insert({ code: cur.code, version: cur.version + 1, name: cur.name, config: JSON.stringify(cfg), active: cur.active });
+        await db('audit_log').insert({ userName: 'system', action: 'Activity master updated', entity: 'activity', recordId: `${cur.code} v${cur.version + 1}`, after: JSON.stringify({ note: f.note }) });
+        applied = true;
+      }
+    }
+    await db('settings').insert({ key: f.key, value: JSON.stringify({ at: new Date().toISOString(), applied }) });
+    console.log(`Activity fix ${f.key}: ${applied ? 'new version published' : 'nothing to change'}`);
+  }
+}

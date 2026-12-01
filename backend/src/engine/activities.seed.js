@@ -87,7 +87,7 @@ module.exports = [
     measure: '{full_strips} full + {cuts} cuts',
     sections: [
       { title: 'A. Installation Details', fields: [
-        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Counter', 'ATM'], required: true },
+        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Branch', 'Lift', 'ATM'], required: true },
         { key: 'strip_len_mm', label: 'Strip / tile length', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'strip_wid_mm', label: 'Strip / tile width', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'required_nos', label: 'Required quantity', unit: 'Nos', type: 'number' },

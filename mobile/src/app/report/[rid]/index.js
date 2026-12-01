@@ -94,6 +94,7 @@ function SiteEditor({ branch }) {
   return (
     <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: C.line }}>
       <Field label="ATM IDs at this branch (comma separated, blank = no ATM)" value={atm} onChange={setAtm} placeholder="e.g. S1BW016025, S1BW016026" />
+      {!atm.trim() && <Pressable onPress={() => setAtm(String(branch.solId))}><Text style={{ color: C.blue, fontWeight: '600', marginBottom: 8 }}>ATM ID same as SOL ID ({branch.solId}) — tap to use</Text></Pressable>}
       <Btn kind="ghost" small title="Save ATM IDs" onPress={saveAtm} />
       <Muted style={{ marginTop: 10 }}>Branch GPS: {hasGps ? `${Number(branch.lat).toFixed(5)}, ${Number(branch.lng).toFixed(5)}` : 'not set — stand at the branch entrance and save'}</Muted>
       <Btn kind="ghost" small busy={busy} title={hasGps ? '📍 Update branch location to my GPS' : '📍 Save my GPS as branch location'} onPress={saveGps} style={{ marginTop: 6 }} />
