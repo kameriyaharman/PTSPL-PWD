@@ -142,7 +142,7 @@ module.exports = [
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
-    code: '05', name: 'Accessibility Signages', short: 'Signages', appliesTo: ['BRANCH', 'ATM'], uom: 'Nos', group: 'Accessibility Signages', boqCode: 'B-05',
+    code: '05', name: 'Accessibility Signages', short: 'Signages', inactive: true, appliesTo: ['BRANCH', 'ATM'], uom: 'Nos', group: 'Accessibility Signages', boqCode: 'B-05',
     measure: '{signs} types',
     sections: [{ title: 'Signage Details', fields: [
       { key: 'signs', label: 'Signage list (type-wise)', type: 'rows', rowExpr: 'qty', required: true,
@@ -272,9 +272,9 @@ module.exports = [
   },
   {
     code: '15', name: 'Induction Hearing Loop', short: 'Hearing Loop', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Hearing Loop', boqCode: 'B-15',
-    measure: 'Priority counter · S/N {serial}',
+    measure: 'Contacta IL-PL20 · S/N {serial}',
     // make & model are the same at every branch (set once by admin in the master) — engineer enters only the serial number; always at the priority counter
-    sections: [{ title: 'Installation & Testing (priority counter)', fields: [
+    sections: [{ title: 'Installation & Testing — Contacta IL-PL20 at priority counter', fields: [
       { key: 'serial', label: 'Serial number', type: 'text', required: true },
       { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
       { key: 'power', label: 'Power supply available', type: YN, required: true },

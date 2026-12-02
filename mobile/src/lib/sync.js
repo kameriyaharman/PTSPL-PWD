@@ -1,7 +1,8 @@
 /* Sync queue processor — pushes offline work to the server in order, idempotently. */
 import NetInfo from '@react-native-community/netinfo';
 import * as Application from 'expo-application';
-import { api, ApiError } from './api';
+import * as FS from 'expo-file-system/legacy';
+import { api, ApiError, base, getSession } from './api';
 import * as S from './store';
 
 let running = false;
@@ -10,12 +11,26 @@ let lastSync = null;
 let lastError = null;
 export const syncState = () => ({ running, lastSync, lastError });
 
-function photoForm(p, extra) {
-  const fd = new FormData();
-  fd.append('file', { uri: p.uri, name: (p.clientId || 'photo') + (p.uri.endsWith('.png') ? '.png' : '.jpg'), type: p.uri.endsWith('.png') ? 'image/png' : 'image/jpeg' });
+/* Photo upload goes through the native uploader (multipart) — fetch + FormData file uploads are not reliable on newer Expo/Android. */
+async function uploadPhoto(p, extra) {
   const meta = { clientId: p.clientId, kind: p.kind || 'ACTIVITY', activityCode: p.code, workArea: p.area, photoKey: p.key, stage: p.stage, label: p.label, lat: p.lat, lng: p.lng, accuracy: p.accuracy, address: p.address, takenAt: p.takenAt, ...extra };
-  Object.entries(meta).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') fd.append(k, String(v)); });
-  return fd;
+  const parameters = {};
+  Object.entries(meta).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') parameters[k] = String(v); });
+  const info = await FS.getInfoAsync(p.uri);
+  if (!info.exists) throw new ApiError('Photo file missing on phone — retake this photo', 410);
+  let r;
+  try {
+    r = await FS.uploadAsync(base() + '/photos', p.uri, {
+      httpMethod: 'POST', uploadType: FS.FileSystemUploadType.MULTIPART, fieldName: 'file',
+      mimeType: p.uri.endsWith('.png') ? 'image/png' : 'image/jpeg', parameters,
+      headers: { Authorization: 'Bearer ' + (getSession().token || '') },
+    });
+  } catch (e) {
+    throw new ApiError('No network — photo will upload later', 0);
+  }
+  let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { /* not json */ }
+  if (r.status < 200 || r.status >= 300) throw new ApiError(j.error || 'Photo upload failed (' + r.status + ')', r.status, j);
+  return j;
 }
 
 async function handle(item) {
@@ -41,7 +56,7 @@ async function handle(item) {
       const photo = rep ? rep.photos.find((x) => x.clientId === p.clientId) : p.photo;
       if (!photo || photo.serverId) return;
       const extra = rep ? { reportId: needServer(), ...(photo.append ? { append: 'true' } : {}) } : {};
-      const saved = await api('/photos', { method: 'POST', form: photoForm(photo, extra), timeout: 120000 });
+      const saved = await uploadPhoto(photo, extra);
       if (rep) {
         await S.patchReport(rep.localId, (cur) => ({ photos: cur.photos.map((x) => (x.clientId === p.clientId ? { ...x, serverId: saved.id } : x)) }));
         S.deleteLocalFile(photo.uri);
@@ -73,7 +88,7 @@ async function handle(item) {
     case 'EXPENSE': {
       let photoId = p.photoServerId;
       if (p.photo && !photoId) {
-        const saved = await api('/photos', { method: 'POST', form: photoForm({ ...p.photo, kind: 'EXPENSE' }, {}), timeout: 120000 });
+        const saved = await uploadPhoto({ ...p.photo, kind: 'EXPENSE' }, {});
         photoId = saved.id;
         item.payload.photoServerId = photoId;
       }
@@ -82,7 +97,7 @@ async function handle(item) {
     }
     case 'TICKET': {
       let photoIds = p.photoIds || [];
-      if (p.photo && !photoIds.length) { const saved = await api('/photos', { method: 'POST', form: photoForm({ ...p.photo, kind: 'TICKET' }, {}), timeout: 120000 }); photoIds = [saved.id]; item.payload.photoIds = photoIds; }
+      if (p.photo && !photoIds.length) { const saved = await uploadPhoto({ ...p.photo, kind: 'TICKET' }, {}); photoIds = [saved.id]; item.payload.photoIds = photoIds; }
       await api('/tickets', { method: 'POST', body: { ...p.body, photoIds } });
       return;
     }
@@ -108,7 +123,15 @@ export async function syncNow() {
       try {
         await handle(item);
       } catch (e) {
-        if (e.status === 0) { offline = true; remaining.push(item); continue; }
+        if (e.status === 0) {
+          // is the server really unreachable, or did just this item fail? keep going with the rest if the server answers
+          const up = await api('/sync/ping', { timeout: 8000 }).then(() => true).catch((x) => x.status > 0);
+          if (!up) { offline = true; remaining.push(item); continue; }
+          const tries = (item.tries || 0) + 1;
+          remaining.push({ ...item, tries, error: e.message });
+          lastError = e.message;
+          continue;
+        }
         if (e.status === -1) { remaining.push(item); continue; }
         if (e.status === 401) { offline = true; lastError = 'Login expired — logout and login again'; remaining.push(item); continue; }
         const tries = (item.tries || 0) + 1;

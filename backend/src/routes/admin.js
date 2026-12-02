@@ -171,6 +171,8 @@ router.post('/restore/commit', need('masters'), up.single('file'), wrap(async (r
 }));
 
 // ---------- Storage & sync status ----------
+router.get('/sync/ping', (req, res) => res.json({ ok: true, at: new Date().toISOString() }));
+
 router.post('/sync/heartbeat', wrap(async (req, res) => {
   const b = req.body || {};
   const key = 'device:' + req.user.id + ':' + (b.deviceId || 'app');
