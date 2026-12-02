@@ -28,7 +28,7 @@ export async function getLocation() {
 }
 
 /** Open the camera, then attach GPS + time. The server burns the GPS overlay into the image. */
-export async function captureGpsPhoto(meta = {}, { gallery = false, multiple = false } = {}) {
+export async function captureGpsPhoto(meta = {}, { gallery = false, multiple = false, fallback = null } = {}) {
   if (!gallery) {
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (p.status !== 'granted') throw new Error('Camera permission is required');
@@ -46,6 +46,9 @@ export async function captureGpsPhoto(meta = {}, { gallery = false, multiple = f
       let address = '';
       try { const g = await Location.reverseGeocodeAsync({ latitude: ex.lat, longitude: ex.lng }); if (g && g[0]) address = [g[0].city || g[0].subregion || g[0].district, g[0].region, g[0].postalCode].filter(Boolean).join(', ').replace(/, (\d{6})$/, ' $1'); } catch (_e) { /* offline */ }
       out.push({ clientId: uid(), uri, lat: ex.lat, lng: ex.lng, accuracy: null, address, takenAt: ex.at || new Date().toISOString(), source: 'GALLERY', ...meta });
+    } else if (gallery && fallback && fallback.lat !== null && fallback.lat !== undefined) {
+      // old gallery photo without saved GPS: use the branch's location, never wherever the phone is right now
+      out.push({ clientId: uid(), uri, lat: Number(fallback.lat), lng: Number(fallback.lng), accuracy: null, address: fallback.address || '', takenAt: new Date().toISOString(), source: 'GALLERY_BRANCH_GPS', ...meta });
     } else {
       out.push({ clientId: uid(), uri, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, address: loc.address, takenAt: new Date().toISOString(), source: gallery ? 'GALLERY_NO_GPS' : 'CAMERA', ...meta });
     }

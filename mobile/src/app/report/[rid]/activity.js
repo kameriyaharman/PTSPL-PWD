@@ -72,7 +72,7 @@ export default function ActivityForm() {
   const takePhoto = async (p, gallery) => {
     if (!can) return;
     try {
-      const got = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery, multiple: gallery });
+      const got = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery, multiple: gallery, fallback: { lat: r.branch.lat, lng: r.branch.lng, address: [r.branch.city || r.branch.district, r.branch.state, r.branch.pin].filter(Boolean).join(', ') } });
       const list = (Array.isArray(got) ? got : got ? [got] : []).map((x) => ({ ...x, append: true }));
       if (!list.length) return;
       // warn when the photo was not taken at this branch (e.g. phone elsewhere, or an old gallery photo)
