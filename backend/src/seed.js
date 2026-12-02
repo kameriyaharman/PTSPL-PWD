@@ -31,6 +31,7 @@ async function run() {
   await oneTimeBranchImports();
   await oneTimeBranchFixes();
   await oneTimeActivityFixes();
+  await oneTimeDataFixes();
   await db.destroy();
 }
 
@@ -174,4 +175,19 @@ async function oneTimeActivityFixes() {
     await db('settings').insert({ key: f.key, value: JSON.stringify({ at: new Date().toISOString(), applied }) });
     console.log(`Activity fix ${f.key}: ${applied ? 'new version published' : 'nothing to change'}`);
   }
+}
+
+/* Stair End rows that were auto-set from Stair Start with the old "Auto-set: same as Module 13" remark: copy Stair Start's own reason + remarks. */
+async function oneTimeDataFixes() {
+  const key = 'fix:data-stair-end-remarks-2026-12-03';
+  if (await db('settings').where({ key }).first()) return;
+  const rows = await db('report_activities').where({ activityCode: '14' }).where('remarks', 'like', 'Auto-set%');
+  let n = 0;
+  for (const r of rows) {
+    const s13 = await db('report_activities').where({ reportId: r.reportId, activityCode: '13', workArea: r.workArea }).first();
+    await db('report_activities').where({ id: r.id }).update({ reason: s13 ? s13.reason : r.reason, remarks: s13 ? s13.remarks || '' : '' });
+    n++;
+  }
+  await db('settings').insert({ key, value: JSON.stringify({ at: new Date().toISOString(), rows: n }) });
+  console.log(`Data fix ${key}: ${n} rows`);
 }

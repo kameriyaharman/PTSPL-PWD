@@ -57,7 +57,7 @@ export default function ActivityForm() {
       const rep = await S.getReport(rid);
       const s14 = rep.activities['14|' + area];
       if (!s14 || s14.status === 'NOT_STARTED') {
-        await S.patchReport(rid, (cur) => ({ activities: { ...cur.activities, ['14|' + area]: { applicable: false, status: 'NOT_APPLICABLE', values: {}, reason: e.reason, remarks: 'Auto-set: same as Module 13' } } }));
+        await S.patchReport(rid, (cur) => ({ activities: { ...cur.activities, ['14|' + area]: { applicable: false, status: 'NOT_APPLICABLE', values: {}, reason: e.reason, remarks: e.remarks || '' } } }));
         await S.enqueue('SAVE_ACTIVITY', { localId: rid, code: '14', area });
       }
     }

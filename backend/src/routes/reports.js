@@ -88,7 +88,13 @@ router.put('/reports/:id/activities/:code/:area', wrap(async (req, res) => {
   R.assertEditable(report, req.user);
   const branch = await db('branches').where({ id: report.branchId }).first();
   const area = req.params.area.toUpperCase();
-  const { saved, existing, result } = await R.saveActivity(report, branch, req.params.code, area, req.body || {}, req.user);
+  const body = { ...(req.body || {}) };
+  // older apps send "Auto-set: same as Module 13" for Stair End — show Stair Start's own reason & remarks instead
+  if (req.params.code === '14' && /^Auto-set/.test(body.remarks || '')) {
+    const s13 = await db('report_activities').where({ reportId: report.id, activityCode: '13', workArea: area }).first();
+    body.reason = s13 ? s13.reason : body.reason; body.remarks = s13 ? s13.remarks || '' : '';
+  }
+  const { saved, existing, result } = await R.saveActivity(report, branch, req.params.code, area, body, req.user);
   await db('reports').where({ id: report.id }).update({ updatedAt: new Date() });
   if (existing) {
     const [x, y] = diff(pick(existing, ['status', 'values', 'actualQty', 'reason', 'remarks', 'applicable']), pick(saved, ['status', 'values', 'actualQty', 'reason', 'remarks', 'applicable']));
@@ -97,8 +103,8 @@ router.put('/reports/:id/activities/:code/:area', wrap(async (req, res) => {
   // Module 14 auto-link: no staircase in 13 → 14 Not Applicable too
   if (req.params.code === '13' && saved.status === 'NOT_APPLICABLE') {
     const s14 = await db('report_activities').where({ reportId: report.id, activityCode: '14', workArea: area }).first();
-    if (!s14 || s14.status === 'NOT_STARTED') {
-      await R.saveActivity(report, branch, '14', area, { applicable: false, status: 'NOT_APPLICABLE', reason: saved.reason, remarks: 'Auto-set: same as Module 13' }, req.user);
+    if (!s14 || s14.status === 'NOT_STARTED' || (s14.status === 'NOT_APPLICABLE' && /^Auto-set/.test(s14.remarks || '')) || (s14.status === 'NOT_APPLICABLE' && s14.reason === (existing && existing.reason))) {
+      await R.saveActivity(report, branch, '14', area, { applicable: false, status: 'NOT_APPLICABLE', reason: saved.reason, remarks: saved.remarks || '' }, req.user);
     }
   }
   res.json({ activity: saved, issues: result.issues, computed: result.computed, checks: result.checks, qty: result.qty });
