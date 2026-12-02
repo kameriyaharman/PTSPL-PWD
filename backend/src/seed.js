@@ -140,6 +140,7 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-wheelchair-simple-2026-12-02', codes: ['18'], note: 'Wheelchair space inside ATM: available Yes/No (No needs remarks), width/length optional, one photo' },
     { key: 'fix:act-signages-hearing-2026-12-02', codes: ['05', '15'], note: '05 Signages retired (boards covered by their own modules); hearing loop make/model fixed: Contacta IL-PL20' },
     { key: 'fix:act-braille-lux-2026-12-02b', codes: ['12', '13', '14', '16', '17'], note: '12 now Ramp Braille Signage (SS, 3 or 4 Nos); 12/13/14: material & verification fields removed; lux: remarks only below 350, one photo' },
+    { key: 'fix:act-ramp-braille-photos-2026-12-02', codes: ['12'], note: 'Ramp Braille Signage: one "Supporting photos" slot (multiple photos) for Branch and ATM' },
     { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
       note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
   ];

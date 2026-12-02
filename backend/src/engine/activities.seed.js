@@ -234,7 +234,7 @@ module.exports = [
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
     ] }],
     qtyExpr: 'installed__3 * 3 + installed__4 * 4',
-    photos: [ph('p1', 'Ramp before signage', 'PRE'), ph('p2', 'Completed signage', 'POST'), ph('p3', 'Close-up', 'POST', false)],
+    photos: [ph('p1', 'Supporting photos', 'POST')], // one slot, several photos (client: no before/during/after here)
     naReasons: ['No ramp at this site', ...NA_COMMON], existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
