@@ -230,10 +230,10 @@ module.exports = [
     sections: [{ title: 'Details', fields: [
       { key: 'ramp', label: 'Ramp available', type: YN, required: true },
       { key: 'location', label: 'Ramp location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'select', options: ['3', '4'], required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
     ] }],
-    qtyExpr: 'installed__3 * 3 + installed__4 * 4',
+    qtyExpr: 'installed',
     photos: [ph('p1', 'Supporting photos', 'POST')], // one slot, several photos (client: no before/during/after here)
     naReasons: ['No ramp at this site', ...NA_COMMON], existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
