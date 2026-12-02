@@ -46,7 +46,7 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
     '12': { hr_available: true, left_qty: 1, right_qty: 1, ss304_ok: true, braille_ok: true },
     '15': { make: 'Contacta', model: 'IL-PL20', serial: 'CTPL20884102', counter: 'Teller', installed: 1, power: true, tested: true, result: 'Pass' },
     '16': { identified: true, meter: 'Lutron LX-101', reading: 372 }, '17': { identified: true, meter: 'Lutron LX-101', reading: 318 },
-    '18': { locations: [{ location: 'Branch entrance', width_mm: 1500, length_mm: 1500 }] },
+    '18': { accessible: true, width_mm: 1500, length_mm: 1500 },
   };
   const areas = ['BRANCH', 'ATM'];
   for (const a of acts) {

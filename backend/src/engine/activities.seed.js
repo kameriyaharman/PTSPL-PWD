@@ -315,24 +315,17 @@ module.exports = [
   },
   {
     code: '18', name: 'Wheelchair Manoeuvring Space', short: 'Wheelchair Space', appliesTo: ['ATM'], uom: 'mm', group: null, billable: false,
-    measure: '{locations} locations',
-    sections: [{ title: 'Assessment (required 1500 × 1500 mm)', fields: [
-      { key: 'locations', label: 'Assessment locations', type: 'rows', required: true,
-        // 1 = Pass, 2 = Review (space ok but obstruction), 0 = Fail
-        rowExpr: 'if(width_mm >= lim_wc_width && length_mm >= lim_wc_length, if(obstruction == 1, 2, 1), 0)',
-        rowResult: { 0: 'Fail', 1: 'Pass', 2: 'Review' },
-        rowFields: [
-          { key: 'location', label: 'Location', type: 'select', options: ['Branch entrance', 'ATM entrance', 'Priority counter', 'Internal circulation', 'Other'] },
-          { key: 'width_mm', label: 'Clear width mm', type: 'number' },
-          { key: 'length_mm', label: 'Clear length mm', type: 'number' },
-          { key: 'obstruction', label: 'Obstruction', type: 'yesno' },
-        ] },
+    measure: '{width_mm} × {length_mm} mm',
+    // inside the ATM only — one assessment, no location list; if not available the engineer must write remarks
+    sections: [{ title: 'Inside ATM (required 1500 × 1500 mm)', fields: [
+      { key: 'accessible', label: 'Wheelchair manoeuvring space available', type: YN, required: true },
+      { key: 'width_mm', label: 'Clear width', unit: 'mm', type: 'number' },
+      { key: 'length_mm', label: 'Clear length', unit: 'mm', type: 'number' },
     ] }],
     checks: [
-      { key: 'fail', label: 'All locations pass', expr: 'locations_n0 == 0', level: 'flag', message: 'Wheelchair space fails at a location' },
-      { key: 'review', label: 'No location under review', expr: 'locations_n2 == 0', level: 'flag', message: 'Wheelchair space — location needs review' },
+      { key: 'available', label: 'Space available', expr: 'accessible == 1', level: 'flag', message: 'Wheelchair space not available — remarks required' },
     ],
-    photos: [ph('p1', 'Existing space', 'PRE'), ph('p2', 'Width measurement', 'WIP'), ph('p3', 'Length measurement', 'WIP'), ph('p4', 'Obstructions, if any', 'PRE', false), ph('p5', 'Final accessible space', 'POST')],
+    photos: [ph('p1', 'Wheelchair space inside ATM', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
 ];

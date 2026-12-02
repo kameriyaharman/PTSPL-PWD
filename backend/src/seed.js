@@ -137,6 +137,7 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-hearing-lux-2026-12-02', codes: ['15', '16', '17'],
       note: 'Hearing loop: only serial number (make/model same everywhere), always priority counter, 3 photos; Lux: meter make/model optional, measurement location removed' },
     { key: 'fix:act-wheelchair-atm-only-2026-12-02', codes: ['18'], note: 'Wheelchair manoeuvring space: ATM only (removed from branch checklist)' },
+    { key: 'fix:act-wheelchair-simple-2026-12-02', codes: ['18'], note: 'Wheelchair space inside ATM: available Yes/No (No needs remarks), width/length optional, one photo' },
     { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
       note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
   ];
