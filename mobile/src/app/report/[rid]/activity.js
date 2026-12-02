@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as S from '../../../lib/store';
-import { captureGpsPhoto } from '../../../lib/gps';
+import { distanceM, captureGpsPhoto } from '../../../lib/gps';
 import { editable, plannedFor } from '../../../lib/reports';
 import { validate, allFields, gradientLabel, STATUSES, STATUS_LABEL, NON_EXEC } from '../../../engine/activity';
 import { evaluate } from '../../../engine/expr';
@@ -75,6 +75,12 @@ export default function ActivityForm() {
       const got = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery, multiple: gallery });
       const list = (Array.isArray(got) ? got : got ? [got] : []).map((x) => ({ ...x, append: true }));
       if (!list.length) return;
+      // warn when the photo was not taken at this branch (e.g. phone elsewhere, or an old gallery photo)
+      const b = r.branch;
+      const far = b.lat !== null && b.lat !== undefined ? list.map((x) => (x.lat ? distanceM(x.lat, x.lng, b.lat, b.lng) : null)).filter((d) => d !== null && d > 500) : [];
+      const noGps = list.filter((x) => x.source === 'GALLERY_NO_GPS').length;
+      if (far.length) Alert.alert('Photo location check', `${far.length} photo(s) were taken ${(Math.max(...far) / 1000).toFixed(1)} km away from ${b.name}. Supervisor will see this.`);
+      else if (noGps) Alert.alert('No GPS in photo', `${noGps} gallery photo(s) have no saved location — your current location was used.`);
       // several photos per stage are allowed — each new one is added, nothing is replaced
       await S.patchReport(rid, (cur) => ({ photos: [...cur.photos, ...list] }));
       for (const ph of list) await S.enqueue('UPLOAD_PHOTO', { localId: rid, clientId: ph.clientId });

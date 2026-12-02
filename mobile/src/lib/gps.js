@@ -33,16 +33,38 @@ export async function captureGpsPhoto(meta = {}, { gallery = false, multiple = f
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (p.status !== 'granted') throw new Error('Camera permission is required');
   }
-  const opts = { mediaTypes: ['images'], quality: 0.6, exif: false, ...(gallery && multiple ? { allowsMultipleSelection: true, selectionLimit: 10 } : {}) };
+  // gallery: read the photo's own EXIF GPS/time so the stamp shows where the photo was really taken, not where the phone is now
+  const opts = { mediaTypes: ['images'], quality: 0.6, exif: gallery, ...(gallery && multiple ? { allowsMultipleSelection: true, selectionLimit: 10 } : {}) };
   const res = gallery ? await ImagePicker.launchImageLibraryAsync(opts) : await ImagePicker.launchCameraAsync(opts);
   if (res.canceled || !res.assets || !res.assets[0]) return null;
   const loc = await getLocation().catch(() => ({}));
   const out = [];
   for (const a of res.assets) {
     const uri = await keepPhoto(a.uri);
-    out.push({ clientId: uid(), uri, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, address: loc.address, takenAt: new Date().toISOString(), ...meta });
+    const ex = gallery ? exifGps(a.exif) : null;
+    if (ex) {
+      let address = '';
+      try { const g = await Location.reverseGeocodeAsync({ latitude: ex.lat, longitude: ex.lng }); if (g && g[0]) address = [g[0].city || g[0].subregion || g[0].district, g[0].region, g[0].postalCode].filter(Boolean).join(', ').replace(/, (\d{6})$/, ' $1'); } catch (_e) { /* offline */ }
+      out.push({ clientId: uid(), uri, lat: ex.lat, lng: ex.lng, accuracy: null, address, takenAt: ex.at || new Date().toISOString(), source: 'GALLERY', ...meta });
+    } else {
+      out.push({ clientId: uid(), uri, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, address: loc.address, takenAt: new Date().toISOString(), source: gallery ? 'GALLERY_NO_GPS' : 'CAMERA', ...meta });
+    }
   }
   return multiple ? out : out[0];
+}
+
+/** GPS + time stored inside a gallery photo (EXIF), if the camera saved it. */
+function exifGps(x) {
+  if (!x) return null;
+  const num = (v) => (Array.isArray(v) ? v[0] + (v[1] || 0) / 60 + (v[2] || 0) / 3600 : Number(v));
+  let lat = num(x.GPSLatitude); let lng = num(x.GPSLongitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  if (String(x.GPSLatitudeRef || '').toUpperCase() === 'S' || x.GPSLatitude < 0) lat = -Math.abs(lat);
+  if (String(x.GPSLongitudeRef || '').toUpperCase() === 'W' || x.GPSLongitude < 0) lng = -Math.abs(lng);
+  let at = null;
+  const d = x.DateTimeOriginal || x.DateTime;
+  if (d) { const m = String(d).match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/); if (m) at = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+05:30`).toISOString(); }
+  return { lat, lng, at };
 }
 
 export function distanceM(lat1, lng1, lat2, lng2) {
