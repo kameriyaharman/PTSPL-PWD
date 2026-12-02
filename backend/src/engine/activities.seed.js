@@ -314,7 +314,7 @@ module.exports = [
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
-    code: '18', name: 'Wheelchair Manoeuvring Space', short: 'Wheelchair Space', appliesTo: ['BRANCH', 'ATM'], uom: 'mm', group: null, billable: false,
+    code: '18', name: 'Wheelchair Manoeuvring Space', short: 'Wheelchair Space', appliesTo: ['ATM'], uom: 'mm', group: null, billable: false,
     measure: '{locations} locations',
     sections: [{ title: 'Assessment (required 1500 × 1500 mm)', fields: [
       { key: 'locations', label: 'Assessment locations', type: 'rows', required: true,
