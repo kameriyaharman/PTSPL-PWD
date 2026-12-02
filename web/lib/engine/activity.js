@@ -44,6 +44,7 @@ function compute(config, entry, limits) {
   const vars = {};
   Object.keys(lim).forEach((k) => { vars['lim_' + k] = Number(lim[k]); });
   vars.planned = Number(entry.plannedQty) || 0;
+  vars.is_atm = (entry.workArea || entry.area) === 'ATM' ? 1 : 0;
 
   const computed = {};
   const rowResults = {};
@@ -55,6 +56,11 @@ function compute(config, entry, limits) {
       case 'select':
         (f.options || []).forEach((o) => { vars[f.key + '__' + slug(o)] = v === o ? 1 : 0; });
         break;
+      case 'multiselect': {
+        const sel = Array.isArray(v) ? v : v ? [v] : [];
+        (f.options || []).forEach((o) => { vars[f.key + '__' + slug(o)] = sel.includes(o) ? 1 : 0; });
+        break;
+      }
       case 'rows': {
         const rows = Array.isArray(v) ? v : [];
         let total = 0; const counts = {};
@@ -80,8 +86,9 @@ function compute(config, entry, limits) {
       }
       case 'checklist': {
         const items = Array.isArray(v) ? v : [];
-        const req = items.filter((i) => i && yn(i.required)).length;
-        const inst = items.filter((i) => i && yn(i.required) && yn(i.installed)).length;
+        // every item of the set is part of the set — count what is marked Installed
+        const req = (f.items || []).length;
+        const inst = items.filter((i) => i && yn(i.installed)).length;
         vars[f.key + '_required'] = req;
         vars[f.key + '_installed'] = inst;
         vars[f.key + '_items'] = (f.items || []).length;

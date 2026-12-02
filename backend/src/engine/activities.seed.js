@@ -84,19 +84,29 @@ module.exports = [
   },
   {
     code: '03', name: 'PU Tactile Directional Strips', short: 'Tactile Strips', appliesTo: ['BRANCH', 'ATM'], uom: 'Sq Ft', group: 'PU Tactile Strips', boqCode: 'B-03',
-    measure: '{full_strips} full + {cuts} cuts',
+    measure: '{full_strips} full + {cuts} cuts · lift {lift_full_strips} full + {lift_cuts} cuts',
     sections: [
-      { title: 'A. Installation Details', fields: [
-        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Branch', 'Lift', 'ATM'], required: true },
+      { title: 'A. Strip Size', fields: [
+        // Branch work area: Branch and/or Lift (both can be ticked) · ATM work area: ATM only
+        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], required: true, showIf: 'is_atm == 0' },
         { key: 'strip_len_mm', label: 'Strip / tile length', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'strip_wid_mm', label: 'Strip / tile width', unit: 'mm', type: 'number', required: true, default: 300 },
-        { key: 'required_nos', label: 'Required quantity', unit: 'Nos', type: 'number' },
-        { key: 'full_strips', label: 'Full strips installed', unit: 'Nos', type: 'number', required: true },
-        { key: 'cuts', label: 'Cut pieces', type: 'rows', rowExpr: 'length_mm * width_mm / 92903.04',
-          rowFields: [{ key: 'length_mm', label: 'Length mm', type: 'number' }, { key: 'width_mm', label: 'Width mm', type: 'number' }] },
         { key: 'strip_area', label: 'Area per strip', unit: 'sq ft', type: 'formula', expr: 'strip_len_mm * strip_wid_mm / 92903.04', decimals: 3 },
-        { key: 'area', label: 'Total installed area (no wastage)', unit: 'sq ft', type: 'formula', expr: 'full_strips * strip_area + cuts_total' },
-        { key: 'route', label: 'Installation route', type: 'text' },
+      ] },
+      { title: 'B. Branch / ATM', showIf: 'is_atm == 1 || location__branch == 1', fields: [
+        { key: 'full_strips', label: 'Full strips installed', unit: 'Nos', type: 'number', required: true, showIf: 'is_atm == 1 || location__branch == 1' },
+        { key: 'cuts', label: 'Cut pieces', type: 'rows', rowExpr: 'length_mm * width_mm / 92903.04', showIf: 'is_atm == 1 || location__branch == 1',
+          rowFields: [{ key: 'length_mm', label: 'Length mm', type: 'number' }, { key: 'width_mm', label: 'Width mm', type: 'number' }] },
+        { key: 'main_area', label: 'Area', unit: 'sq ft', type: 'formula', expr: 'full_strips * strip_area + cuts_total', showIf: 'is_atm == 1 || location__branch == 1' },
+      ] },
+      { title: 'C. Lift', showIf: 'is_atm == 0 && location__lift == 1', fields: [
+        { key: 'lift_full_strips', label: 'Full strips installed (lift)', unit: 'Nos', type: 'number', required: true, showIf: 'is_atm == 0 && location__lift == 1' },
+        { key: 'lift_cuts', label: 'Cut pieces (lift)', type: 'rows', rowExpr: 'length_mm * width_mm / 92903.04', showIf: 'is_atm == 0 && location__lift == 1',
+          rowFields: [{ key: 'length_mm', label: 'Length mm', type: 'number' }, { key: 'width_mm', label: 'Width mm', type: 'number' }] },
+        { key: 'lift_area', label: 'Area (lift)', unit: 'sq ft', type: 'formula', expr: 'if(is_atm == 0 && location__lift == 1, lift_full_strips * strip_area + lift_cuts_total, 0)', showIf: 'is_atm == 0 && location__lift == 1' },
+      ] },
+      { title: 'Total', fields: [
+        { key: 'area', label: 'Total installed area (no wastage)', unit: 'sq ft', type: 'formula', expr: 'if(is_atm == 1 || location__branch == 1, main_area, 0) + lift_area' },
       ] },
     ],
     qtyExpr: 'area',
@@ -105,17 +115,19 @@ module.exports = [
   },
   {
     code: '04', name: 'PU Tactile Warning Studs', short: 'Tactile Studs', appliesTo: ['BRANCH', 'ATM'], uom: 'Sq Ft', group: 'PU Tactile Studs', boqCode: 'B-04',
-    measure: '{tiles} tiles · {total_studs} studs',
+    measure: '{tiles} tiles · lift {lift_tiles} tiles · {total_studs} studs',
     sections: [
       { title: 'Warning Studs', fields: [
-        { key: 'location', label: 'Installation location', type: 'select', options: ['Entrance', 'Branch', 'Lift', 'ATM'], required: true },
+        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], required: true, showIf: 'is_atm == 0' },
         { key: 'stud_dia_mm', label: 'Stud dia', unit: 'mm', type: 'number', default: 25 },
         { key: 'studs_per_tile', label: 'Studs per tile', type: 'number', default: 36 },
         { key: 'tile_len_mm', label: 'Tile length', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'tile_wid_mm', label: 'Tile width', unit: 'mm', type: 'number', required: true, default: 300 },
-        { key: 'tiles', label: 'Tiles installed', unit: 'Nos', type: 'number', required: true },
-        { key: 'total_studs', label: 'Total studs', type: 'formula', expr: 'tiles * studs_per_tile', decimals: 0 },
-        { key: 'area', label: 'Installed area', unit: 'sq ft', type: 'formula', expr: 'tiles * tile_len_mm * tile_wid_mm / 92903.04' },
+        { key: 'tiles', label: 'Tiles installed — Branch / ATM', unit: 'Nos', type: 'number', required: true, showIf: 'is_atm == 1 || location__branch == 1' },
+        { key: 'lift_tiles', label: 'Tiles installed — Lift', unit: 'Nos', type: 'number', required: true, showIf: 'is_atm == 0 && location__lift == 1' },
+        { key: 'all_tiles', label: 'Total tiles', type: 'formula', expr: 'if(is_atm == 1 || location__branch == 1, tiles, 0) + if(is_atm == 0 && location__lift == 1, lift_tiles, 0)', decimals: 0 },
+        { key: 'total_studs', label: 'Total studs', type: 'formula', expr: 'all_tiles * studs_per_tile', decimals: 0 },
+        { key: 'area', label: 'Installed area', unit: 'sq ft', type: 'formula', expr: 'all_tiles * tile_len_mm * tile_wid_mm / 92903.04' },
       ] },
       { title: 'Quality Checks', fields: [
         { key: 'q_location', label: 'Warning location correctly identified', type: YN, required: true },
@@ -178,26 +190,24 @@ module.exports = [
   {
     code: '09', name: 'Acrylic May I Help You Signboard', short: 'May I Help You', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Acrylic Boards', boqCode: 'B-09',
     sections: [{ title: 'Details', fields: [
-      { key: 'dimensions', label: 'Approved dimensions', type: 'text' },
       { key: 'language', label: 'Language', type: 'multiselect', options: LANG },
       { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
     ] }],
     qtyExpr: 'installed',
-    photos: [ph('p1', 'Counter before installation', 'PRE'), ph('p2', 'Completed signboard', 'POST'), ph('p3', 'Close-up of text & finish', 'POST', false)],
+    photos: [ph('p1', 'Counter before installation', 'PRE'), ph('p2', 'Completed signboard', 'POST')],
     naReasons: NA_COMMON, existingReasons: ['Existing board in good condition', 'Other reason'], notFeasibleReasons: NA_COMMON,
   },
   {
     code: '10', name: 'Acrylic Priority Counter Signboard', short: 'Priority Board', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Acrylic Boards', boqCode: 'B-10',
     sections: [{ title: 'Details', fields: [
       { key: 'identified', label: 'Priority counter identified', type: YN, required: true },
-      { key: 'dimensions', label: 'Signboard dimensions', type: 'text' },
       { key: 'language', label: 'Approved language', type: 'multiselect', options: LANG },
       { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
       { key: 'placement', label: 'Placement verified', type: YN, required: true },
       { key: 'condition', label: 'Installation condition', type: 'select', options: COND },
     ] }],
     qtyExpr: 'installed',
-    photos: [ph('p1', 'Priority counter before', 'PRE'), ph('p2', 'Completed signboard', 'POST'), ph('p3', 'Close-up', 'POST', false)],
+    photos: [ph('p1', 'Priority counter before', 'PRE'), ph('p2', 'Completed signboard', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {

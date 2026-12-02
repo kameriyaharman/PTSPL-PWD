@@ -28,16 +28,21 @@ export async function getLocation() {
 }
 
 /** Open the camera, then attach GPS + time. The server burns the GPS overlay into the image. */
-export async function captureGpsPhoto(meta = {}, { gallery = false } = {}) {
+export async function captureGpsPhoto(meta = {}, { gallery = false, multiple = false } = {}) {
   if (!gallery) {
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (p.status !== 'granted') throw new Error('Camera permission is required');
   }
-  const opts = { mediaTypes: ['images'], quality: 0.6, exif: false };
+  const opts = { mediaTypes: ['images'], quality: 0.6, exif: false, ...(gallery && multiple ? { allowsMultipleSelection: true, selectionLimit: 10 } : {}) };
   const res = gallery ? await ImagePicker.launchImageLibraryAsync(opts) : await ImagePicker.launchCameraAsync(opts);
   if (res.canceled || !res.assets || !res.assets[0]) return null;
-  const [loc, uri] = await Promise.all([getLocation().catch(() => ({})), keepPhoto(res.assets[0].uri)]);
-  return { clientId: uid(), uri, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, address: loc.address, takenAt: new Date().toISOString(), ...meta };
+  const loc = await getLocation().catch(() => ({}));
+  const out = [];
+  for (const a of res.assets) {
+    const uri = await keepPhoto(a.uri);
+    out.push({ clientId: uid(), uri, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, address: loc.address, takenAt: new Date().toISOString(), ...meta });
+  }
+  return multiple ? out : out[0];
 }
 
 export function distanceM(lat1, lng1, lat2, lng2) {

@@ -7,6 +7,7 @@ const PptxGenJS = require('pptxgenjs');
 const ExcelJS = require('exceljs');
 const sharp = require('sharp');
 const E = require('../engine/activity');
+const X = require('../engine/expr');
 const R = require('./reports');
 const M = require('./masters');
 
@@ -203,13 +204,14 @@ async function reportPdf(reportId) {
 
     const pairs = [];
     const nonExec = E.NON_EXEC.includes(res.status) || a.applicable === false;
-    if (!nonExec) E.allFields(conf).forEach((f) => { if (f.type !== 'rows' && !(f.type === 'formula' && res.status === 'NOT_STARTED')) { const v = fmtVal(f, (a.values || {})[f.key], res.computed || {}); if (v !== '—' || a.status !== 'NOT_STARTED') pairs.push([f.label, v]); } });
+    const shownF = (f) => { if (!f.showIf) return true; try { return !!X.evaluate(f.showIf, res.vars || {}); } catch (e) { return true; } };
+    if (!nonExec) E.allFields(conf).filter(shownF).forEach((f) => { if (f.type !== 'rows' && !(f.type === 'formula' && res.status === 'NOT_STARTED')) { const v = fmtVal(f, (a.values || {})[f.key], res.computed || {}); if (v !== '—' || a.status !== 'NOT_STARTED') pairs.push([f.label, v]); } });
     if (conf.billable !== false && res.status !== 'NOT_STARTED') pairs.push(['Installed Quantity', `${res.qty} ${conf.uom}` + (a.plannedQty !== null && a.plannedQty !== undefined ? `  (planned ${a.plannedQty})` : '')]);
     if (a.reason) pairs.push(['Reason', a.reason]);
     if (a.remarks) pairs.push(['Remarks', a.remarks]);
     (res.status === 'NOT_STARTED' ? [] : res.checks || []).filter((c) => c.relevant && !c.pass).forEach((c) => pairs.push(['Flag: ' + c.label, c.message]));
     if (pairs.length) kv(pairs, L + 10, W - 20, 0.38);
-    E.allFields(conf).filter((f) => !nonExec && f.type === 'rows' && Array.isArray((a.values || {})[f.key]) && a.values[f.key].length).forEach((f) => {
+    E.allFields(conf).filter((f) => !nonExec && shownF(f) && f.type === 'rows' && Array.isArray((a.values || {})[f.key]) && a.values[f.key].length).forEach((f) => {
       const rows = a.values[f.key]; const n = (f.rowFields || []).length || 1;
       grid([...(f.rowFields || []).map((rf) => ({ t: rf.label, w: 0.8 / n })), { t: f.rowResult ? 'Result' : 'Value', w: 0.2 }],
         rows.map((r, i) => [...f.rowFields.map((rf) => (rf.type === 'yesno' ? (r[rf.key] ? 'Yes' : 'No') : r[rf.key])), f.rowResult ? f.rowResult[(res.rowResults[f.key] || [])[i]] : E.round((res.rowResults[f.key] || [])[i] || 0, 2)]));

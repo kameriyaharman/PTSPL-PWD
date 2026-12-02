@@ -129,8 +129,13 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-03-location', code: '03', change: swapOptions(['Entrance', 'Counter', 'ATM'], ['Entrance', 'Branch', 'Lift', 'ATM']), note: 'Installation location: Entrance / Branch / Lift / ATM' },
   ];
   // Client field feedback 1 Dec 2026 — republish these modules from the shipped master (each gets a new version)
-  const SYNC = { key: 'fix:act-feedback-2026-12-01', codes: ['03', '04', '05', '06', '07', '08', '09', '10'],
-    note: 'Tactile locations Entrance/Branch/Lift/ATM + 3 photo stages; language multi-select; artwork/counter/location fields removed; 06 Floor Stickers retired (07 Priority + 08 Teller cover it)' };
+  const SYNCS = [
+    { key: 'fix:act-feedback-2026-12-01', codes: ['03', '04', '05', '06', '07', '08', '09', '10'],
+      note: 'Tactile locations + 3 photo stages; language multi-select; artwork/counter/location fields removed; 06 Floor Stickers retired (07 Priority + 08 Teller cover it)' },
+    { key: 'fix:act-feedback-2026-12-02', codes: ['03', '04', '09', '10'],
+      note: 'Tactile: Branch work area = Branch and/or Lift with separate quantities, ATM work area = ATM only; boards: dimensions and close-up photo removed' },
+  ];
+  for (const SYNC of SYNCS) {
   if (!(await db('settings').where({ key: SYNC.key }).first())) {
     let n = 0;
     for (const a of ACTS.filter((x) => SYNC.codes.includes(x.code))) {
@@ -143,6 +148,7 @@ async function oneTimeActivityFixes() {
     }
     await db('settings').insert({ key: SYNC.key, value: JSON.stringify({ at: new Date().toISOString(), versions: n }) });
     console.log(`Activity fix ${SYNC.key}: ${n} new versions`);
+  }
   }
   for (const f of FIXES) {
     if (await db('settings').where({ key: f.key }).first()) continue;

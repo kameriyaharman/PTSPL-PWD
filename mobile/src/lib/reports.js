@@ -57,7 +57,7 @@ export async function updateSiteDetails(branchId, body) {
 
 export function entryOf(r, code, area) {
   const e = r.activities[code + '|' + area] || { status: 'NOT_STARTED', values: {}, applicable: true };
-  return { ...e, photos: (r.photos || []).filter((p) => p.kind !== 'SIGNED_SHEET' && p.kind !== 'BM_SIGN' && p.code === code && p.area === area).map((p) => ({ key: p.key, id: p.serverId, uri: p.uri, stage: p.stage })) };
+  return { ...e, workArea: area, photos: (r.photos || []).filter((p) => p.kind !== 'SIGNED_SHEET' && p.kind !== 'BM_SIGN' && p.code === code && p.area === area).map((p) => ({ key: p.key, id: p.serverId, uri: p.uri, stage: p.stage })) };
 }
 
 /** Module 21 — same rules as the server, computed on the phone (works offline). */

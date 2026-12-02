@@ -5,6 +5,7 @@ import * as S from '../../../lib/store';
 import { captureGpsPhoto } from '../../../lib/gps';
 import { editable, plannedFor } from '../../../lib/reports';
 import { validate, allFields, gradientLabel, STATUSES, STATUS_LABEL, NON_EXEC } from '../../../engine/activity';
+import { evaluate } from '../../../engine/expr';
 import { Screen, Card, Field, Seg, YesNo, Select, Btn, Muted, Row, C, GpsPhoto, Label, Badge } from '../../../lib/ui';
 
 export default function ActivityForm() {
@@ -34,7 +35,7 @@ export default function ActivityForm() {
   // planned qty comes only from admin's BOQ; engineers just record what was installed
   const planned = pl.fixed ? pl.qty : null;
   const photos = r ? (r.photos || []).filter((p) => p.code === code && p.area === area && (p.kind || 'ACTIVITY') === 'ACTIVITY') : [];
-  const entry = e ? { ...e, plannedQty: planned, photos: photos.map((p) => ({ key: p.key, id: p.serverId, uri: p.uri })) } : null;
+  const entry = e ? { ...e, workArea: area, plannedQty: planned, photos: photos.map((p) => ({ key: p.key, id: p.serverId, uri: p.uri })) } : null;
   const res = cfg && entry ? validate(cfg, entry, { limits: acts.limits }) : null;
   if (!r || !cfg || !e) return <Screen title="Activity"><Muted>Loading…</Muted></Screen>;
 
@@ -71,11 +72,12 @@ export default function ActivityForm() {
   const takePhoto = async (p, gallery) => {
     if (!can) return;
     try {
-      const ph = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery });
-      if (!ph) return;
+      const got = await captureGpsPhoto({ kind: 'ACTIVITY', code, area, key: p.key, stage: p.stage, label: p.label }, { gallery, multiple: gallery });
+      const list = (Array.isArray(got) ? got : got ? [got] : []).map((x) => ({ ...x, append: true }));
+      if (!list.length) return;
       // several photos per stage are allowed — each new one is added, nothing is replaced
-      await S.patchReport(rid, (cur) => ({ photos: [...cur.photos, { ...ph, append: true }] }));
-      await S.enqueue('UPLOAD_PHOTO', { localId: rid, clientId: ph.clientId });
+      await S.patchReport(rid, (cur) => ({ photos: [...cur.photos, ...list] }));
+      for (const ph of list) await S.enqueue('UPLOAD_PHOTO', { localId: rid, clientId: ph.clientId });
       setR(await S.getReport(rid));
     } catch (x) { Alert.alert('Photo', x.message); }
   };
@@ -91,13 +93,13 @@ export default function ActivityForm() {
   const photoSlots = nonExec ? [{ key: 'support', label: 'Supporting GPS photo', stage: 'PRE' }] : cfg.photos;
 
   return (
-    <Screen title={`${cfg.code} · ${cfg.short || cfg.name}`} sub={`SOL ${r.branch.solId} · ${r.branch.name} · ${area === 'ATM' ? 'ATM' : 'Branch'}`}
+    <Screen title={cfg.short || cfg.name} sub={`SOL ${r.branch.solId} · ${r.branch.name} · ${area === 'ATM' ? 'ATM' : 'Branch'}`}
       footer={can ? <><Btn kind="ghost" title="Save Draft" busy={saving} onPress={() => save(false)} /><Btn title={next ? 'Save & Next →' : 'Save'} busy={saving} onPress={() => save(true)} /></> : null}>
       <ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
         {list.map((a) => {
           const s = (r.activities[a.code + '|' + area] || {}).status;
           return <Pressable key={a.code} onLayout={a.code === code ? (ev) => tabs.current && tabs.current.scrollTo({ x: Math.max(0, ev.nativeEvent.layout.x - 40), animated: false }) : undefined} onPress={() => router.replace(`/report/${rid}/activity?code=${a.code}&area=${area}`)} style={{ paddingHorizontal: 10, paddingVertical: 6, marginRight: 6, borderRadius: 8, backgroundColor: a.code === code ? C.navy : '#fff', borderWidth: 1, borderColor: C.line }}>
-            <Text style={{ color: a.code === code ? '#fff' : C.ink, fontSize: 12, fontWeight: '600' }}>{s && s !== 'NOT_STARTED' ? '✓ ' : ''}{a.code} {a.short || a.name}</Text>
+            <Text style={{ color: a.code === code ? '#fff' : C.ink, fontSize: 12, fontWeight: '600' }}>{s && s !== 'NOT_STARTED' ? '✓ ' : ''}{a.short || a.name}</Text>
           </Pressable>;
         })}
       </ScrollView>
@@ -122,9 +124,9 @@ export default function ActivityForm() {
         {e.status === 'COMPLETED' && <Muted>Completion date recorded automatically when status is Completed.</Muted>}
       </Card>
 
-      {!nonExec && (cfg.sections || []).map((sec) => (
+      {!nonExec && (cfg.sections || []).filter((sec) => shown(sec, res)).map((sec) => (
         <Card key={sec.title} title={sec.title}>
-          {sec.fields.map((f) => <FieldInput key={f.key} f={f} v={e.values[f.key]} set={(v) => setV(f.key, v)} res={res} can={can} />)}
+          {sec.fields.filter((f) => shown(f, res)).map((f) => <FieldInput key={f.key} f={f} v={e.values[f.key]} set={(v) => setV(f.key, v)} res={res} can={can} />)}
         </Card>
       ))}
 
@@ -166,6 +168,12 @@ export default function ActivityForm() {
       )}
     </Screen>
   );
+}
+
+/** Hide a field / section whose showIf is false (e.g. Lift fields until Lift is ticked, Branch-only fields at an ATM). */
+function shown(x, res) {
+  if (!x.showIf) return true;
+  try { return !!evaluate(x.showIf, res.vars || {}); } catch (_e) { return true; }
 }
 
 function FieldInput({ f, v, set, res, can }) {
@@ -235,11 +243,12 @@ function FieldInput({ f, v, set, res, can }) {
           {(f.items || []).map((it, i) => (
             <Row key={it} style={{ paddingVertical: 6, borderBottomWidth: 1, borderColor: '#f1f5f9' }}>
               <Text style={{ flex: 1, fontWeight: '600' }}>{i + 1}. {it}</Text>
-              <Pressable onPress={() => can && upd(i, 'required', !(items[i]?.required !== false))}><Badge c={items[i]?.required !== false ? 'blue' : 'grey'}>{items[i]?.required !== false ? 'Required' : 'Not req.'}</Badge></Pressable>
-              <Pressable onPress={() => can && upd(i, 'installed', !items[i]?.installed)}><Badge c={items[i]?.installed ? 'green' : 'grey'}>{items[i]?.installed ? '✓ Installed' : 'Pending'}</Badge></Pressable>
+              <Pressable onPress={() => can && upd(i, 'installed', true)}><Badge c={items[i]?.installed ? 'green' : 'grey'}>{items[i]?.installed ? '✓ Installed' : 'Installed'}</Badge></Pressable>
+              <Pressable onPress={() => can && upd(i, 'installed', false)}><Badge c={!items[i]?.installed ? 'red' : 'grey'}>Not installed</Badge></Pressable>
             </Row>
           ))}
-          <Muted style={{ marginTop: 6 }}>{res.computed[f.key + '_installed']}/{(f.items || []).length} installed — a set counts only when all 7 are installed.</Muted>
+          <Text style={{ marginTop: 6, fontWeight: '700' }}>{res.computed[f.key + '_installed']}/{(f.items || []).length} installed</Text>
+          <Muted>The set is counted when all {(f.items || []).length} are installed.</Muted>
         </View>
       );
     }

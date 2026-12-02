@@ -38,7 +38,7 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
   const sample = {
     '01': { ramp_required: true, existing_ramp: false, ramp_feasible: true, ramp_type: 'RCC', landlord: 'Available', client_approval: 'Approved', run_ft: 10, width_ft: 4, rise_in: 10, landing: true, antiskid: true },
     '02': { hr_required: true, hr_existing: false, location: 'Both', left_ft: 10, right_ft: 10, add_ft: 3.5, dia_mm: 50, height_mm: 850, ss304_ok: true, fixing_ok: true, finish_ok: true },
-    '03': { location: 'Entrance', strip_len_mm: 300, strip_wid_mm: 300, full_strips: 60 },
+    '03': { location: ['Branch'], strip_len_mm: 300, strip_wid_mm: 300, full_strips: 60 },
     '05': { signs: [{ type: 'Accessible entrance', qty: 2 }, { type: 'Accessible toilet', qty: 1 }, { type: 'Wheelchair route', qty: 3 }], language: 'English', artwork: true },
     '06': { direction: 'Entrance → priority counter', installed: 8 }, '07': { installed: 2, placement: true }, '08': { installed: 2, placement: true },
     '10': { identified: true, installed: 1, placement: true },
@@ -116,7 +116,7 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
   const r1 = await call(sup, 'POST', `/reports/${rep.id}/revise`, { reason: 'Exception closed — studs installed' });
   console.log('revision', r1.reportNo, r1.status);
   for (const k of ['p1','p2','p3','p4']) await up('04', 'BRANCH', k, 'POST', r1.id);
-  const studs = await call(eng, 'PUT', `/reports/${r1.id}/activities/04/BRANCH`, { status: 'COMPLETED', values: { location: 'Entrance', tile_len_mm: 300, tile_wid_mm: 300, tiles: 6, studs_per_tile: 36, q_location: true, q_fixed: true, q_surface: true }, remarks: 'Installed after exception' }).catch((e) => e.body);
+  const studs = await call(eng, 'PUT', `/reports/${r1.id}/activities/04/BRANCH`, { status: 'COMPLETED', values: { location: ['Branch'], tile_len_mm: 300, tile_wid_mm: 300, tiles: 6, studs_per_tile: 36, q_location: true, q_fixed: true, q_surface: true }, remarks: 'Installed after exception' }).catch((e) => e.body);
   console.log('studs qty on R1', studs.qty, studs.issues);
   await call(eng, 'PUT', `/reports/${r1.id}`, { bmAcknowledge: true });
   const s2 = new FormData(); s2.append('file', new Blob([img], { type: 'image/jpeg' }), 'sheet.jpg'); s2.append('reportId', r1.id); s2.append('kind', 'SIGNED_SHEET'); s2.append('stamped', 'true');

@@ -30,7 +30,7 @@ async function configsFor(activities) {
 
 function entryFrom(act, photos) {
   return {
-    applicable: act.applicable, status: act.status, values: act.values || {},
+    applicable: act.applicable, status: act.status, values: act.values || {}, workArea: act.workArea,
     plannedQty: act.plannedQty, actualQty: act.actualQty, reason: act.reason, remarks: act.remarks,
     photos: (photos || []).filter((p) => p.activityCode === act.activityCode && p.workArea === act.workArea).map((p) => ({ key: p.photoKey, id: p.id, stage: p.stage })),
   };
@@ -140,7 +140,7 @@ async function saveActivity(report, branch, code, area, body, user) {
   const boq = await db('boq_plans').where({ branchId: branch.id, activityCode: code, workArea: area }).first();
   const photos = await db('photos').where({ reportId: report.id, activityCode: code, workArea: area });
   const entry = {
-    applicable: body.applicable !== false, status: body.status || 'NOT_STARTED', values: body.values || {},
+    applicable: body.applicable !== false, status: body.status || 'NOT_STARTED', values: body.values || {}, workArea: area,
     plannedQty: boq && boq.source !== 'ENGINEER' ? boq.plannedQty : (body.plannedQty ?? (boq ? boq.plannedQty : undefined)), actualQty: body.actualQty,
     reason: body.reason, remarks: body.remarks,
     photos: photos.map((p) => ({ key: p.photoKey, id: p.id })),

@@ -54,7 +54,6 @@ export default function ReportHome() {
           if (e && a.billable !== false) { try { qty = compute(a, entryOf(r, a.code, cur), acts.limits).qty; } catch (x) { /* ignore */ } }
           return (
             <Pressable key={a.code} onPress={() => router.push(`/report/${rid}/activity?code=${a.code}&area=${cur}`)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f1f5f9', gap: 10 }}>
-              <Text style={{ width: 24, color: C.muted, fontWeight: '700' }}>{a.code}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '600' }}>{a.name}</Text>
                 {qty !== null && s !== 'NOT_STARTED' ? <Muted>{qty} {a.uom}{flags ? `  ⚑ ${flags} flag` : ''}</Muted> : flags ? <Muted style={{ color: C.amber }}>⚑ {flags} flag</Muted> : null}
