@@ -272,12 +272,10 @@ module.exports = [
   },
   {
     code: '15', name: 'Induction Hearing Loop', short: 'Hearing Loop', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Hearing Loop', boqCode: 'B-15',
-    measure: '{make} {model}',
-    sections: [{ title: 'Installation & Testing', fields: [
-      { key: 'make', label: 'Equipment make', type: 'text', required: true },
-      { key: 'model', label: 'Model number', type: 'text', required: true },
+    measure: 'Priority counter · S/N {serial}',
+    // make & model are the same at every branch (set once by admin in the master) — engineer enters only the serial number; always at the priority counter
+    sections: [{ title: 'Installation & Testing (priority counter)', fields: [
       { key: 'serial', label: 'Serial number', type: 'text', required: true },
-      { key: 'counter', label: 'Installation counter', type: 'select', options: ['Teller', 'Priority', 'Other'], required: true },
       { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
       { key: 'power', label: 'Power supply available', type: YN, required: true },
       { key: 'tested', label: 'Functional test conducted (with hearing aid)', type: YN, required: true },
@@ -288,7 +286,7 @@ module.exports = [
       { key: 'tested', label: 'Functional test done', expr: 'tested == 1', level: 'error', message: 'Hearing loop functional test not done' },
       { key: 'pass', label: 'Test passed', expr: 'result__pass == 1', level: 'flag', message: 'Hearing loop test failed' },
     ],
-    photos: [ph('p1', 'Counter before installation', 'PRE', false), ph('p2', 'Equipment installation', 'WIP'), ph('p3', 'Installed hearing loop', 'POST', false), ph('p4', 'Functional testing', 'POST'), ph('p5', 'Final installation', 'POST', false)],
+    photos: [ph('p1', 'Counter before installation', 'PRE', false), ph('p2', 'Equipment installation', 'WIP'), ph('p4', 'Functional testing', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {
@@ -296,8 +294,7 @@ module.exports = [
     measure: '{reading} lux',
     sections: [{ title: 'Teller counter lux', fields: [
       { key: 'identified', label: 'Teller counter identified', type: YN, required: true },
-      { key: 'meter', label: 'Lux meter make / model', type: 'text', required: true },
-      { key: 'location', label: 'Measurement location', type: 'text' },
+      { key: 'meter', label: 'Lux meter make / model', type: 'text' },
       { key: 'reading', label: 'Lux reading', unit: 'lux', type: 'number', required: true },
     ] }],
     checks: [{ key: 'range', label: 'Within 350–400 lux', expr: 'reading >= lim_lux_min && reading <= lim_lux_max', when: 'reading > 0', level: 'flag', message: 'Lux reading outside accepted range' }],
@@ -309,8 +306,7 @@ module.exports = [
     measure: '{reading} lux',
     sections: [{ title: 'Priority counter lux', fields: [
       { key: 'identified', label: 'Priority counter identified', type: YN, required: true },
-      { key: 'meter', label: 'Lux meter make / model', type: 'text', required: true },
-      { key: 'location', label: 'Measurement location', type: 'text' },
+      { key: 'meter', label: 'Lux meter make / model', type: 'text' },
       { key: 'reading', label: 'Lux reading', unit: 'lux', type: 'number', required: true },
     ] }],
     checks: [{ key: 'range', label: 'Within 350–400 lux', expr: 'reading >= lim_lux_min && reading <= lim_lux_max', when: 'reading > 0', level: 'flag', message: 'Lux reading outside accepted range' }],
