@@ -8,6 +8,7 @@
 const YN = 'yesno';
 const ph = (key, label, stage, required) => ({ key, label, stage, required: required !== false });
 const LANG = ['English', 'Hindi', 'Local'];
+const BRAILLE_7 = ['Branch Manager', 'May I Help You?', 'Cashier', 'Drinking Water', 'ATM', 'Male Toilet', 'Female Toilet'];
 const COND = ['Good', 'Fair', 'Damaged'];
 const NA_COMMON = ['Not required at this site', 'Client denied permission', 'Space constraint', 'Other reason'];
 const EXISTING_COMMON = ['Existing item in good condition', 'Existing item installed by bank', 'Other reason'];
@@ -215,12 +216,12 @@ module.exports = [
     measure: '{braille_installed}/7 signs',
     sections: [{ title: 'Braille set of 7 · one photo per sign', fields: [
       { key: 'braille', label: 'Signage checklist', type: 'checklist', required: true,
-        items: ['Entry', 'Exit', 'Toilet', 'Priority Counter', 'Teller Counter', 'Ramp', 'Staircase'] },
+        items: BRAILLE_7 },
     ] }],
     // a set is counted only when all 7 components are installed
     qtyExpr: 'if(braille_installed >= 7, 1, 0)',
     checks: [{ key: 'complete', label: 'All 7 installed', expr: 'braille_installed >= 7', level: 'flag', message: 'Braille set incomplete — set not counted' }],
-    photos: [1, 2, 3, 4, 5, 6, 7].map((n) => ph('s' + n, ['Entry', 'Exit', 'Toilet', 'Priority Counter', 'Teller Counter', 'Ramp', 'Staircase'][n - 1], 'POST')),
+    photos: [1, 2, 3, 4, 5, 6, 7].map((n) => ph('s' + n, BRAILLE_7[n - 1], 'POST')),
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
   {

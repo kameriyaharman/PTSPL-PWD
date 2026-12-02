@@ -134,6 +134,8 @@ async function oneTimeActivityFixes() {
       note: 'Tactile locations + 3 photo stages; language multi-select; artwork/counter/location fields removed; 06 Floor Stickers retired (07 Priority + 08 Teller cover it)' },
     { key: 'fix:act-feedback-2026-12-02', codes: ['03', '04', '09', '10'],
       note: 'Tactile: Branch work area = Branch and/or Lift with separate quantities, ATM work area = ATM only; boards: dimensions and close-up photo removed' },
+    { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
+      note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
   ];
   for (const SYNC of SYNCS) {
   if (!(await db('settings').where({ key: SYNC.key }).first())) {
