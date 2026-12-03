@@ -32,8 +32,8 @@ export default function ActivityForm() {
 
   const cfg = acts ? acts.activities.find((x) => x.code === code) : null;
   const pl = r && cfg ? plannedFor(r, code, area, branches) : { qty: null, fixed: false };
-  // planned qty comes only from admin's BOQ; engineers just record what was installed
-  const planned = pl.fixed ? pl.qty : null;
+  // engineers only record what was installed — the admin's BOQ figure is not shown in the app (client, 3 Dec)
+  const planned = null; void pl;
   const photos = r ? (r.photos || []).filter((p) => p.code === code && p.area === area && (p.kind || 'ACTIVITY') === 'ACTIVITY') : [];
   const entry = e ? { ...e, workArea: area, plannedQty: planned, photos: photos.map((p) => ({ key: p.key, id: p.serverId, uri: p.uri })) } : null;
   const res = cfg && entry ? validate(cfg, entry, { limits: acts.limits }) : null;
@@ -164,7 +164,7 @@ export default function ActivityForm() {
 
       {(nonExec || e.remarks || res.issues.some((i) => i.code === 'remarks')) && <Card title="Remarks">
         <Field value={e.remarks} onChange={(v) => setE({ ...e, remarks: v })} multiline placeholder={planned ? `Actual ${res.qty} vs planned ${planned}…` : 'Observations'} editable={can} />
-        <Muted>{nonExec ? 'Explain why this item is not done.' : 'Required because actual ≠ planned or a reading is flagged.'}</Muted>
+        <Muted>{nonExec ? 'Explain why this item is not done.' : 'Required because a reading is flagged.'}</Muted>
       </Card>}
 
       {res.issues.length > 0 && (

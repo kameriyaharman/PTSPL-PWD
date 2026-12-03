@@ -170,7 +170,8 @@ function validate(config, entry, opts) {
   });
 
   const planned = Number(entry.plannedQty) || 0;
-  const deviates = config.billable !== false && planned > 0 && Math.abs(res.qty - planned) > 0.0001;
+  // client: engineers only record what is installed — a difference from the admin's BOQ is for the office to see, not a reason to block
+  const deviates = false && planned > 0 && Math.abs(res.qty - planned) > 0.0001;
   if ((deviates || flagged) && isEmpty(entry.remarks)) {
     issues.push({ level: status === 'COMPLETED' ? 'error' : 'warn', code: 'remarks', msg: deviates ? 'Remarks mandatory when actual ≠ planned' : 'Remark required for flagged reading' });
   }
