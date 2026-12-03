@@ -22,7 +22,12 @@ export async function api(path, { method = 'GET', body, form } = {}) {
 
 /** Download a file endpoint with auth (PDF / PPT / Excel / ZIP). */
 export async function download(path, fallbackName) {
-  const r = await fetch(API + path, { headers: { Authorization: 'Bearer ' + getToken() } });
+  // big reports take a while to build; a dropped mobile connection shows up as "Failed to fetch" — try once more, then explain
+  let r;
+  for (let i = 0; ; i++) {
+    try { r = await fetch(API + path, { headers: { Authorization: 'Bearer ' + getToken() } }); break; }
+    catch (e) { if (i >= 1) throw new Error('Network dropped while the file was being prepared. Please check the connection and tap again — the second try is quicker.'); await new Promise((ok) => setTimeout(ok, 1500)); }
+  }
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
   const cd = r.headers.get('content-disposition') || '';
   const name = (cd.match(/filename="([^"]+)"/) || [])[1] || fallbackName || 'download';

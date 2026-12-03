@@ -13,9 +13,26 @@ async function scoped(req) {
 }
 const send = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name}"`); res.send(Buffer.from(buf)); };
 
-router.get('/reports/:id/pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.reportPdf(r.id), 'application/pdf', `${r.reportNo}.pdf`); }));
-router.get('/reports/:id/utilisation.pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.utilisationPdf(r.id), 'application/pdf', `${r.reportNo}_utilisation_signoff.pdf`); }));
-router.get('/reports/:id/ppt', wrap(async (req, res) => { const r = await scoped(req); send(res, await X.reportPpt(r.id), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${r.reportNo}.pptx`); }));
+// Big reports take 10–30 s to build. Repeat taps / several viewers share one build, and an unchanged report is served from cache.
+const built = new Map(); // key -> { fp, at, p }
+async function fingerprint(r) {
+  const [a, p] = await Promise.all([
+    db('report_activities').where({ reportId: r.id }).max('updatedAt as m').count('* as c').first(),
+    db('photos').where({ reportId: r.id }).max('id as m').count('* as c').first(),
+  ]);
+  return [r.updatedAt && new Date(r.updatedAt).getTime(), r.status, a && a.m && new Date(a.m).getTime(), a && a.c, p && p.m, p && p.c].join('|');
+}
+async function cached(kind, r, make) {
+  const key = kind + ':' + r.id; const fp = await fingerprint(r); const hit = built.get(key);
+  if (hit && hit.fp === fp && Date.now() - hit.at < 10 * 60e3) return hit.p;
+  const p = make(r.id); built.set(key, { fp, at: Date.now(), p });
+  p.catch(() => built.delete(key));
+  if (built.size > 60) built.delete(built.keys().next().value);
+  return p;
+}
+router.get('/reports/:id/pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('pdf', r, X.reportPdf), 'application/pdf', `${r.reportNo}.pdf`); }));
+router.get('/reports/:id/utilisation.pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('util', r, X.utilisationPdf), 'application/pdf', `${r.reportNo}_utilisation_signoff.pdf`); }));
+router.get('/reports/:id/ppt', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('ppt', r, X.reportPpt), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${r.reportNo}.pptx`); }));
 
 // Bulk export by state / engineer / status / date
 async function bulkRows(req) {

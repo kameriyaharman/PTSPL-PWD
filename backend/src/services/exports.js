@@ -26,7 +26,7 @@ const ist = (d, time = true) => {
 };
 const fileOf = (p) => path.join(UPLOAD_DIR, p.filePath);
 async function thumb(p, w = 700) {
-  try { return await sharp(fileOf(p)).resize({ width: w, withoutEnlargement: true }).jpeg({ quality: 72 }).toBuffer(); } catch (e) { return null; }
+  try { return await sharp(fileOf(p)).resize({ width: w, withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 72 }).toBuffer(); } catch (e) { return null; }
 }
 function fmtVal(f, v, computed) {
   if (f.type === 'formula') { const c = computed[f.key]; return f.display === 'ratio' ? E.gradientLabel(c) : c === undefined ? '—' : String(c) + (f.unit ? ' ' + f.unit : ''); }
@@ -222,7 +222,7 @@ async function reportPdf(reportId) {
     if (nonExec) { const sp = mine.find((p) => p.photoKey === 'support') || mine[0]; slots = res.status === 'NOT_APPLICABLE' && !sp ? [] : [{ label: 'Supporting GPS photograph', photo: sp }]; }
     else {
       slots = [];
-      (conf.photos || []).forEach((s) => { const lbl = s.label + (s.stage ? ` (${{ PRE: 'Before', WIP: 'During', POST: 'After' }[s.stage] || s.stage})` : ''); const got = mine.filter((p) => p.photoKey === s.key); if (got.length) got.forEach((p, k) => slots.push({ label: got.length > 1 ? `${lbl} – ${k + 1}` : lbl, photo: p })); else if (s.required !== false) slots.push({ label: lbl, photo: null }); });
+      (conf.photos || []).forEach((s) => { const lbl = s.label; /* client 3 Dec: no (Before)/(During)/(After) or – 1/2/3 in captions */ const got = mine.filter((p) => p.photoKey === s.key); if (got.length) got.forEach((p) => slots.push({ label: lbl, photo: p })); else if (s.required !== false) slots.push({ label: lbl, photo: null }); });
       mine.filter((p) => !(conf.photos || []).some((s) => s.key === p.photoKey)).forEach((p) => slots.push({ label: p.label || 'Additional photograph', photo: p }));
     }
     await photoCards(slots);
@@ -240,12 +240,10 @@ async function reportPdf(reportId) {
   const bm = report.bm || {};
   kv([
     ['Branch Manager Name', bm.name], ['Employee ID', bm.empNo], ['Mobile Number', bm.mobile], ['SOL ID', branch.solId],
-    ['Acknowledgement / Signature', report.bmSignedAt ? `Digitally acknowledged ${ist(report.bmSignedAt)}` : '—'],
     ['Overall Site Status', report.siteStatus || (pending.length ? 'Work pending' : 'Completed')],
     ['Overall Remarks / Pending Work', [bm.remarks, report.remarks, pending.length ? 'Pending: ' + pending.map((x) => `${x.a.activityCode} ${x.conf.short || x.conf.name}${x.area === 'ATM' ? ' (ATM)' : ''}`).join(', ') : null].filter(Boolean).join('\n')],
   ]);
-  const sig = photos.find((p) => p.kind === 'BM_SIGN');
-  if (sig) { const buf = await thumb(sig, 500); if (buf) { ensure(90); doc.font('B').fontSize(8).fillColor(BLUE).text('Branch Manager signature'); doc.image(buf, L, doc.y + 4, { fit: [200, 70] }); doc.y += 82; } }
+  // client 3 Dec: BM digital signature not required in the report
 
   // ---- 6. Approval trail
   section('Approval & Verification');
@@ -359,7 +357,7 @@ async function reportPpt(reportId) {
     for (let i = 0; i < shown.length; i++) {
       const buf = await thumb(shown[i], 900);
       if (buf) s.addImage({ data: 'data:image/jpeg;base64,' + buf.toString('base64'), x: 0.4 + i * 4.2, y: 1.0, w: 4.0, h: 3.0, sizing: { type: 'contain', w: 4.0, h: 3.0 } });
-      s.addText(`${shown[i].stage || ''} · ${shown[i].label || ''}`, { x: 0.4 + i * 4.2, y: 4.05, w: 4.0, h: 0.35, fontSize: 10, color: '475569' });
+      s.addText(`${shown[i].label || ''}`, { x: 0.4 + i * 4.2, y: 4.05, w: 4.0, h: 0.35, fontSize: 10, color: '475569' });
     }
     const lines = [`Status: ${E.STATUS_LABEL[res.status]}`];
     if (conf.billable !== false) lines.push(`Installed: ${res.qty} ${conf.uom}${a.plannedQty !== null ? ` (planned ${a.plannedQty})` : ''}`);
@@ -375,7 +373,7 @@ async function reportPpt(reportId) {
   s = pptx.addSlide(); title(s, 'Completion summary');
   const cnt = (st) => acts.filter((x) => x.res.status === st).length;
   s.addText([`Activities reported: ${acts.length}`, `Completed: ${cnt('COMPLETED')} · WIP: ${cnt('WIP')} · Not started: ${cnt('NOT_STARTED')}`, `Existing: ${cnt('EXISTING')} · Not feasible: ${cnt('NOT_FEASIBLE')} · N/A: ${cnt('NOT_APPLICABLE')}`,
-    `Compliance flags: ${acts.reduce((n, x) => n + x.res.checks.filter((c) => c.relevant && !c.pass).length, 0)}`, `BM acknowledgement: ${report.bmSignedAt ? ist(report.bmSignedAt) : 'Pending'}`, `Supervisor: ${report.approvedAt ? 'Approved ' + ist(report.approvedAt) : 'Pending'}`, `Central verification: ${report.lockedAt ? 'Locked ' + ist(report.lockedAt) : 'Pending'}`].join('\n'),
+    `Compliance flags: ${acts.reduce((n, x) => n + x.res.checks.filter((c) => c.relevant && !c.pass).length, 0)}`, `Supervisor: ${report.approvedAt ? 'Approved ' + ist(report.approvedAt) : 'Pending'}`, `Central verification: ${report.lockedAt ? 'Locked ' + ist(report.lockedAt) : 'Pending'}`].join('\n'),
   { x: 0.6, y: 1.2, w: 12, h: 5, fontSize: 18, color: '0F172A', valign: 'top' });
   return pptx.write({ outputType: 'nodebuffer' });
 }

@@ -23,6 +23,7 @@ export default function ReportView() {
   const { data: hist } = useApi('/reports/' + id + '/history');
   const [open, setOpen] = useState(null);
   const [lb, setLb] = useState(null);
+  const [dl, setDl] = useState(null);
   const [modal, setModal] = useState(null);
   const [remark, setRemark] = useState('');
   const [checks, setChecks] = useState({ qtyMatch: false, signPresent: false, idMatch: false });
@@ -46,9 +47,9 @@ export default function ReportView() {
     <Page title={`${branch.name} · ${branch.solId}`} sub={`${report.reportNo} · Rev ${report.revision} · ${engineer.name} · submitted ${fmtDate(report.submittedAt, 1)}`}
       actions={<>
         <StatusBadge s={report.status} />
-        <button className="btn" onClick={() => A.run(() => download(`/reports/${id}/pdf`))}>⬇ PDF</button>
-        <button className="btn" onClick={() => A.run(() => download(`/reports/${id}/ppt`))}>⬇ PPT</button>
-        <button className="btn" onClick={() => A.run(() => download(`/reports/${id}/utilisation.pdf`))}>🖨 Utilisation sheet</button>
+        <button className="btn" disabled={!!dl} onClick={() => { setDl('pdf'); A.run(() => download(`/reports/${id}/pdf`)).finally(() => setDl(null)); }}>{dl === 'pdf' ? 'Preparing…' : '⬇ PDF'}</button>
+        <button className="btn" disabled={!!dl} onClick={() => { setDl('ppt'); A.run(() => download(`/reports/${id}/ppt`)).finally(() => setDl(null)); }}>{dl === 'ppt' ? 'Preparing…' : '⬇ PPT'}</button>
+        <button className="btn" disabled={!!dl} onClick={() => { setDl('utilisation.pdf'); A.run(() => download(`/reports/${id}/utilisation.pdf`)).finally(() => setDl(null)); }}>{dl === 'utilisation.pdf' ? 'Preparing…' : '🖨 Utilisation sheet'}</button>
       </>}>
       <A.Msg />
       {report.status === 'RETURNED' && <div className="alert">Returned: {report.verifierRemark || report.supervisorRemark}</div>}
