@@ -35,6 +35,7 @@ async function run() {
   await oneTimeChennaiFix();
   await oneTimeFix20251203b();
   await oneTimeReportSerials();
+  await oneTimeRenumberSubmitted();
   await db.destroy();
 }
 
@@ -251,4 +252,34 @@ async function oneTimeReportSerials() {
   await db('settings').insert({ key: 'report_serial_next', value: JSON.stringify(1502) }).onConflict('key').ignore();
   await db('settings').insert({ key, value: JSON.stringify({ renamedDrafts: drafts.map((d) => d.reportNo) }) });
   console.log('Data fix ' + key + ': ' + drafts.length + ' drafts renamed');
+}
+
+/* 4 Dec: reports already submitted before the serial change also move to the running serial, from PTSPL-1502.
+   Order = first submission time. A revision chain keeps one serial (…-R0, …-R1). Billing/stock keys follow the new number. */
+async function oneTimeRenumberSubmitted() {
+  const key = 'fix:renumber-submitted-2026-12-04';
+  if (await db('settings').where({ key }).first()) return;
+  const rows = await db('reports').where('reportNo', 'not like', 'DRAFT-%').select('id', 'reportNo', 'revision', 'parentReportId', 'submittedAt', 'createdAt');
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const root = (r) => { let x = r; const seen = new Set(); while (x.parentReportId && byId.has(x.parentReportId) && !seen.has(x.id)) { seen.add(x.id); x = byId.get(x.parentReportId); } return x; };
+  const chains = new Map();
+  for (const r of rows) { const k = root(r).id; if (!chains.has(k)) chains.set(k, []); chains.get(k).push(r); }
+  const t = (r) => new Date(r.submittedAt || r.createdAt).getTime();
+  const ordered = [...chains.values()].sort((a, b) => Math.min(...a.map(t)) - Math.min(...b.map(t)) || Math.min(...a.map((r) => r.id)) - Math.min(...b.map((r) => r.id)));
+  const map = []; let n = 1502;
+  for (const ch of ordered) { for (const r of ch) map.push({ id: r.id, from: r.reportNo, to: `PTSPL-${n}-R${r.revision}` }); n++; }
+  await db.transaction(async (trx) => {
+    for (const m of map) await trx('reports').where({ id: m.id }).update({ reportNo: `TMP-${m.id}` });
+    for (const m of map) {
+      await trx('reports').where({ id: m.id }).update({ reportNo: m.to });
+      if (m.from === m.to) continue;
+      for (const tb of ['billing_lines', 'stock_txns']) {
+        await trx(tb).where('sourceKey', 'like', m.from + '|%').update({ sourceKey: trx.raw('? || substr("sourceKey", ?)', [m.to, m.from.length + 1]) });
+      }
+      await trx('stock_txns').where({ ref: m.from }).update({ ref: m.to });
+    }
+    await trx('settings').insert({ key: 'report_serial_next', value: JSON.stringify(n) }).onConflict('key').merge();
+    await trx('settings').insert({ key, value: JSON.stringify({ next: n, map: map.map((m) => m.from + ' -> ' + m.to) }) });
+  });
+  console.log('Data fix ' + key + ': ' + map.map((m) => m.from + '->' + m.to).join(', ') + ' · next ' + n);
 }
