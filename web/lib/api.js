@@ -20,21 +20,15 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   return j;
 }
 
-/** Download a file endpoint with auth (PDF / PPT / Excel / ZIP). */
-export async function download(path, fallbackName) {
-  // big reports take a while to build; a dropped mobile connection shows up as "Failed to fetch" — try once more, then explain
-  let r;
-  for (let i = 0; ; i++) {
-    try { r = await fetch(API + path, { headers: { Authorization: 'Bearer ' + getToken() } }); break; }
-    catch (e) { if (i >= 1) throw new Error('Network dropped while the file was being prepared. Please check the connection and tap again — the second try is quicker.'); await new Promise((ok) => setTimeout(ok, 1500)); }
-  }
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
-  const cd = r.headers.get('content-disposition') || '';
-  const name = (cd.match(/filename="([^"]+)"/) || [])[1] || fallbackName || 'download';
-  const blob = await r.blob();
+/** Download a file endpoint with auth (PDF / PPT / Excel / ZIP).
+ * Hands the URL to the browser's own download manager instead of fetch → blob: on phones the blob route
+ * failed with "Failed to fetch" for big reports even though the server had sent the file. */
+export async function download(path) {
+  const url = API + path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(getToken() || '');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  a.href = url; a.rel = 'noopener'; a.setAttribute('download', '');
+  document.body.appendChild(a); a.click(); a.remove();
+  await new Promise((ok) => setTimeout(ok, 1500)); // keeps the button in "Preparing…" for a moment
 }
 
 export const photoUrl = (id, w) => `${API}/photos/${id}/file?token=${encodeURIComponent(getToken() || '')}${w ? '&w=' + w : ''}`;
