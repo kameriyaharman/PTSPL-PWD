@@ -199,7 +199,7 @@ KINDS.boq = {
     for (const o of rows) {
       const b = c.br[lc(o.solId)];
       for (const l of o.lines) {
-        await trx('boq_plans').insert({ branchId: b.id, activityCode: l.activityCode, workArea: l.workArea, plannedQty: num(l.raw), source: 'ADMIN' }).onConflict(['branchId', 'activityCode', 'workArea']).merge();
+        await trx('boq_plans').insert({ branchId: b.id, activityCode: l.activityCode, workArea: l.workArea, plannedQty: l.activityCode === '15' ? Math.min(num(l.raw), 1) : num(l.raw), source: 'ADMIN' }).onConflict(['branchId', 'activityCode', 'workArea']).merge();
       }
     }
   },

@@ -118,7 +118,7 @@ router.put('/branches/:id/boq', need('masters'), wrap(async (req, res) => {
       if (l.plannedQty === '' || l.plannedQty === null || l.plannedQty === undefined) {
         await trx('boq_plans').where({ branchId: req.params.id, activityCode: l.activityCode, workArea: l.workArea }).del();
       } else {
-        await trx('boq_plans').insert({ branchId: req.params.id, activityCode: l.activityCode, workArea: l.workArea, plannedQty: Number(l.plannedQty) })
+        await trx('boq_plans').insert({ branchId: req.params.id, activityCode: l.activityCode, workArea: l.workArea, plannedQty: l.activityCode === '15' ? Math.min(Number(l.plannedQty), 1) : Number(l.plannedQty) })
           .onConflict(['branchId', 'activityCode', 'workArea']).merge();
       }
     }

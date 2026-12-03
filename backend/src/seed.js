@@ -33,6 +33,7 @@ async function run() {
   await oneTimeActivityFixes();
   await oneTimeDataFixes();
   await oneTimeChennaiFix();
+  await oneTimeFix20251203b();
   await db.destroy();
 }
 
@@ -221,4 +222,20 @@ async function oneTimeChennaiFix() {
   log.found = rows.length;
   await db('settings').insert({ key, value: JSON.stringify(log) });
   console.log('Data fix ' + key + ': ' + JSON.stringify(log));
+}
+
+/* 3 Dec (2): Kovilpatti 1334 is not one of the 20 Chennai branches — unassign it; hearing loop is always 1 machine per branch. */
+async function oneTimeFix20251203b() {
+  const key = 'fix:data-kovilpatti-hearing-2026-12-03';
+  if (await db('settings').where({ key }).first()) return;
+  const sols = ['1207', '1315', '1196', '1208', '1190', '1188', '1189', '1191', '1203', '1310', '1024', '1025', '1161', '1001', '1064', '1003', '1159', '1078', '1092', '1344'];
+  const k = await db('branches').where({ solId: '1334' }).first();
+  const owner = await db('branches').whereIn('solId', sols).whereNotNull('engineerId').groupBy('engineerId').select('engineerId').count('* as n').orderBy('n', 'desc').first();
+  let unassigned = false;
+  if (k && owner && k.engineerId === owner.engineerId) { await db('branches').where({ id: k.id }).update({ engineerId: null, updatedAt: new Date() }); unassigned = true; }
+  const boq = await db('boq_plans').where({ activityCode: '15' }).where('plannedQty', '>', 1).update({ plannedQty: 1 });
+  const acts = await db('report_activities').where({ activityCode: '15' }).where('plannedQty', '>', 1)
+    .whereIn('reportId', db('reports').whereIn('status', ['DRAFT', 'RETURNED']).select('id')).update({ plannedQty: 1 });
+  await db('settings').insert({ key, value: JSON.stringify({ unassigned, boq, acts }) });
+  console.log('Data fix ' + key + ': ' + JSON.stringify({ unassigned, boq, acts }));
 }
