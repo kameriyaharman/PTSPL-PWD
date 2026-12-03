@@ -32,6 +32,7 @@ async function run() {
   await oneTimeBranchFixes();
   await oneTimeActivityFixes();
   await oneTimeDataFixes();
+  await oneTimeChennaiFix();
   await db.destroy();
 }
 
@@ -192,4 +193,31 @@ async function oneTimeDataFixes() {
   }
   await db('settings').insert({ key, value: JSON.stringify({ at: new Date().toISOString(), rows: n }) });
   console.log(`Data fix ${key}: ${n} rows`);
+}
+
+/* Equitas mail (3 Dec): Asset branches Mogappair = SOL 1207, Parrys = SOL 1315 (we had them as 1025-A / 1092-A).
+   The 20 Chennai branches of that mail go to the engineer who already has most of them (only unassigned ones are filled). */
+async function oneTimeChennaiFix() {
+  const key = 'fix:data-chennai-20-2026-12-03';
+  if (await db('settings').where({ key }).first()) return;
+  const log = {};
+  for (const [from, to] of [['1025-A', '1207'], ['1092-A', '1315']]) {
+    const b = await db('branches').where({ solId: from }).first();
+    const clash = await db('branches').where({ solId: to }).first();
+    if (b && !clash) { await db('branches').where({ id: b.id }).update({ solId: to, updatedAt: new Date() }); log[from] = to; }
+    else log[from] = b ? 'skipped (' + to + ' exists)' : 'not found';
+  }
+  const sols = ['1207', '1315', '1196', '1208', '1190', '1188', '1189', '1191', '1203', '1310', '1024', '1025', '1161', '1001', '1064', '1003', '1159', '1078', '1092', '1344'];
+  const rows = await db('branches').whereIn('solId', sols).select('id', 'solId', 'engineerId');
+  const count = {};
+  rows.forEach((r) => { if (r.engineerId) count[r.engineerId] = (count[r.engineerId] || 0) + 1; });
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+  if (top) {
+    const free = rows.filter((r) => !r.engineerId).map((r) => r.id);
+    if (free.length) await db('branches').whereIn('id', free).update({ engineerId: Number(top[0]), updatedAt: new Date() });
+    log.assignedTo = top[0]; log.assigned = rows.filter((r) => !r.engineerId).map((r) => r.solId);
+  }
+  log.found = rows.length;
+  await db('settings').insert({ key, value: JSON.stringify(log) });
+  console.log('Data fix ' + key + ': ' + JSON.stringify(log));
 }
