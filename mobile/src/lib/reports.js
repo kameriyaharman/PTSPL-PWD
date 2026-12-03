@@ -27,7 +27,7 @@ export const editable = (r) => ['DRAFT', 'RETURNED'].includes(r.status || 'DRAFT
 export function areasOf(r) {
   const out = [];
   if (r.workArea === 'BRANCH' || r.workArea === 'BOTH') out.push('BRANCH');
-  if ((r.workArea === 'ATM' || r.workArea === 'BOTH') && (r.branch.atmCount || 0) > 0) out.push('ATM');
+  if (r.workArea === 'ATM' || r.workArea === 'BOTH') out.push('ATM'); // ATM list even before ATM IDs are entered
   return out.length ? out : ['BRANCH'];
 }
 

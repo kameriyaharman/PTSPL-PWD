@@ -10,7 +10,7 @@ function areasFor(report, branch) {
   const wa = report.workArea || 'BOTH';
   const out = [];
   if (wa === 'BRANCH' || wa === 'BOTH') out.push('BRANCH');
-  if ((wa === 'ATM' || wa === 'BOTH') && (branch.atmCount || 0) > 0) out.push('ATM');
+  if (wa === 'ATM' || wa === 'BOTH') out.push('ATM'); // engineer chose ATM — ATM IDs may still be blank
   if (!out.length) out.push('BRANCH');
   return out;
 }
