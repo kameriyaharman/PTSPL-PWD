@@ -15,7 +15,7 @@ export async function openReport(branch) {
   if (branch.reportStatus && !['DRAFT', 'RETURNED'].includes(branch.reportStatus)) throw new Error(`Report is ${branch.reportStatus} — open it when online`);
   const r = {
     localId: S.uid(), serverId: null, branchId: branch.id, branch, workArea: branch.atmCount ? 'BOTH' : 'BRANCH', status: 'DRAFT',
-    reportNo: `PTSPL-${branch.solId}-R0`, activities: {}, bm: {}, photos: [], exceptions: [], boq: branch.boq || null, inspectionDate: new Date().toISOString(), dirty: true,
+    reportNo: `DRAFT-${branch.solId}-R0`, activities: {}, bm: {}, photos: [], exceptions: [], boq: branch.boq || null, inspectionDate: new Date().toISOString(), dirty: true,
   };
   await S.saveReport(r);
   await S.enqueue('CREATE_REPORT', { localId: r.localId });

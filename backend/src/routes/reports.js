@@ -44,7 +44,7 @@ router.post('/reports', need('report.edit'), wrap(async (req, res) => {
   if (open && R.EDITABLE.includes(open.status)) return res.json(open);
   if (open) fail(409, `Report ${open.reportNo} is ${open.status}. A new revision must be authorised by a supervisor.`);
   const [row] = await db('reports').insert({
-    clientId: clientId || null, reportNo: `PTSPL-${branch.solId}-R0`, branchId, revision: 0,
+    clientId: clientId || null, reportNo: `DRAFT-${branch.solId}-R0`, /* real serial PTSPL-1502-R0 … is given at first submission */ branchId, revision: 0,
     engineerId: req.user.role === 'ENGINEER' ? req.user.id : branch.engineerId || req.user.id,
     workArea: workArea || 'BOTH', inspectionDate: inspectionDate || new Date(),
   }).returning('*');
@@ -126,13 +126,29 @@ router.post('/reports/:id/exceptions', wrap(async (req, res) => {
   res.json(x);
 }));
 
+/** Running report serial: PTSPL-1502-R0, PTSPL-1503-R0, … (client, 3 Dec). Revisions keep the serial and bump -R. */
+async function nextSerial(trx) {
+  await trx('settings').insert({ key: 'report_serial_next', value: JSON.stringify(1502) }).onConflict('key').ignore();
+  const row = await trx('settings').where({ key: 'report_serial_next' }).forUpdate().first();
+  let n = Number(typeof row.value === 'string' ? JSON.parse(row.value) : row.value) || 1502;
+  while (await trx('reports').where('reportNo', 'like', `PTSPL-${n}-R%`).first()) n++;
+  await trx('settings').where({ key: 'report_serial_next' }).update({ value: JSON.stringify(n + 1) });
+  return `PTSPL-${n}-R0`;
+}
+
 router.post('/reports/:id/submit', wrap(async (req, res) => {
   const report = await getScoped(req, req.params.id);
   R.assertEditable(report, req.user);
   const full = await R.loadFull(report.id);
   const v = await R.validateReport(full);
   if (!v.ok) fail(422, 'Incomplete report cannot be submitted', { validation: v });
-  const [after] = await db('reports').where({ id: report.id }).update({ status: 'SUBMITTED', submittedAt: new Date(), validation: JSON.stringify(v), updatedAt: new Date() }).returning('*');
+  const after = await db.transaction(async (trx) => {
+    const upd = { status: 'SUBMITTED', submittedAt: new Date(), validation: JSON.stringify(v), updatedAt: new Date() };
+    if (String(report.reportNo).startsWith('DRAFT-')) upd.reportNo = await nextSerial(trx);
+    const [row] = await trx('reports').where({ id: report.id }).update(upd).returning('*');
+    return row;
+  });
+  if (after.reportNo !== report.reportNo) await audit(req, 'Report number assigned', 'report', after.reportNo, { reportNo: report.reportNo }, { reportNo: after.reportNo });
   await audit(req, 'Submitted', 'report', report.reportNo, { status: report.status }, { status: 'SUBMITTED' });
   res.json(after);
 }));
@@ -217,7 +233,7 @@ router.post('/reports/:id/revise', need('report.revise'), wrap(async (req, res) 
   const created = await db.transaction(async (trx) => {
     await trx('reports').where({ id: report.id }).update({ status: 'SUPERSEDED', updatedAt: new Date() });
     const [n] = await trx('reports').insert({
-      reportNo: `PTSPL-${branch.solId}-R${rev}`, branchId: report.branchId, engineerId: report.engineerId, revision: rev,
+      reportNo: `${String(report.reportNo).replace(/-R\d+$/, '')}-R${rev}`, branchId: report.branchId, engineerId: report.engineerId, revision: rev,
       parentReportId: report.id, revisionReason: reason, workArea: report.workArea, status: 'DRAFT', inspectionDate: report.inspectionDate,
       bm: report.bm ? JSON.stringify({ ...report.bm }) : null, siteStatus: report.siteStatus, remarks: report.remarks,
     }).returning('*');

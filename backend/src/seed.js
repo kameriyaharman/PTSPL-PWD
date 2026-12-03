@@ -34,6 +34,7 @@ async function run() {
   await oneTimeDataFixes();
   await oneTimeChennaiFix();
   await oneTimeFix20251203b();
+  await oneTimeReportSerials();
   await db.destroy();
 }
 
@@ -238,4 +239,16 @@ async function oneTimeFix20251203b() {
     .whereIn('reportId', db('reports').whereIn('status', ['DRAFT', 'RETURNED']).select('id')).update({ plannedQty: 1 });
   await db('settings').insert({ key, value: JSON.stringify({ unassigned, boq, acts }) });
   console.log('Data fix ' + key + ': ' + JSON.stringify({ unassigned, boq, acts }));
+}
+
+/* 3 Dec (3): report numbers become a running serial from PTSPL-1502-R0, given at first submission.
+   Reports never submitted so far get a provisional DRAFT- number so a SOL-based number can't clash with a serial. */
+async function oneTimeReportSerials() {
+  const key = 'fix:report-serials-2026-12-03';
+  if (await db('settings').where({ key }).first()) return;
+  const drafts = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').whereNull('r.submittedAt').where('r.revision', 0).where('r.reportNo', 'like', 'PTSPL-%').select('r.id', 'r.reportNo', 'b.solId');
+  for (const d of drafts) await db('reports').where({ id: d.id }).update({ reportNo: `DRAFT-${d.solId}-R0` });
+  await db('settings').insert({ key: 'report_serial_next', value: JSON.stringify(1502) }).onConflict('key').ignore();
+  await db('settings').insert({ key, value: JSON.stringify({ renamedDrafts: drafts.map((d) => d.reportNo) }) });
+  console.log('Data fix ' + key + ': ' + drafts.length + ' drafts renamed');
 }

@@ -54,6 +54,7 @@ async function gather(reportId) {
 // ---------------- PDF — Site-wise Execution & Completion Report (PTSPL house format) ----------------
 const LOGO = path.join(__dirname, '../../assets/ptspl-logo.png');
 const ADDRESS = '1502, Kamdhenu 23 West, Plot No. A10/2 & A/11, MIDC, Khairane, Navi Mumbai – 400709';
+const EMAIL = 'Email: info@ptspl.net';
 const ORANGE = '#e8912d'; const LINE = '#d6dde6'; const LABEL_BG = '#eef2f7'; const INK = '#0f172a'; const BLUE = '#1d5fa8';
 const STATUS_PILL = { COMPLETED: ['#dcfce7', '#166534'], WIP: ['#fef3c7', '#92400e'], NOT_STARTED: ['#f1f5f9', '#475569'], EXISTING: ['#dbeafe', '#1e40af'], NOT_FEASIBLE: ['#fee2e2', '#991b1b'], NOT_APPLICABLE: ['#f1f5f9', '#475569'] };
 const REPORT_STATUS = { DRAFT: 'Draft', SUBMITTED: 'Submitted', RETURNED: 'Returned', APPROVED: 'Approved', VERIFIED_LOCKED: 'Verified & Locked', BILLED: 'Billed', SUPERSEDED: 'Superseded' };
@@ -91,6 +92,7 @@ async function reportPdf(reportId) {
   else doc.font('B').fontSize(17).fillColor(NAVY).text(COMPANY, L, top + 14, { width: 300 });
   doc.font('B').fontSize(8).fillColor(NAVY).text(COMPANY, L + W - 220, top + 14, { width: 220, align: 'right' });
   doc.font('R').fontSize(7.2).fillColor(GREY).text(ADDRESS, L + W - 220, doc.y + 2, { width: 220, align: 'right' });
+  doc.text(EMAIL, L + W - 220, doc.y + 1, { width: 220, align: 'right' });
   let y = Math.max(doc.y, top + 66) + 8;
   doc.moveTo(L, y).lineTo(L + W, y).lineWidth(1.5).strokeColor(BLUE).stroke(); doc.lineWidth(1);
   y += 12;
