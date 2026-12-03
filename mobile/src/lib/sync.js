@@ -183,8 +183,11 @@ export async function retryFailed() {
 }
 
 let started = false;
+let retriedOnStart = false;
 export function startAutoSync() {
   if (started) return; started = true;
+  // edits that the server refused earlier get one fresh try each time the app starts (server rules may have been fixed since)
+  if (!retriedOnStart) { retriedOnStart = true; S.queue().then((q) => (q.some((x) => x.failed) ? S.setQueue(q.map((x) => (x.failed ? { ...x, failed: false, tries: 0 } : x))) : null)).catch(() => {}); }
   NetInfo.addEventListener((s) => { if (s.isConnected) syncNow(); });
   setInterval(() => syncNow(), 60000);
   S.setOnEnqueue(() => syncNow());

@@ -47,6 +47,8 @@ export function fromServer(full, existing) {
     activities: existing && existing.status === full.report.status && existing.dirty ? { ...acts, ...existing.activities } : acts,
     bm, bmSignedAt: full.report.bmSignedAt, siteStatus: full.report.siteStatus || '', remarks: full.report.remarks || '',
     photos: [...serverPhotos, ...localOnly], exceptions: full.exceptions || [], boq: full.boq || [],
+    // keep 'edited on this phone' so a later refresh never replaces local entries with older server data
+    dirty: !!(existing && existing.dirty && existing.status === full.report.status),
   };
 }
 
