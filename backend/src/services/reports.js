@@ -122,6 +122,15 @@ async function consolidate(full) {
   return { lines, materials: Object.values(groups) };
 }
 
+/** Branch now assigned to this engineer → open (Draft/Returned) reports of that branch move to them, so their edits are accepted. */
+async function adoptReport(report, user) {
+  if (!report || !user || user.role !== 'ENGINEER' || report.engineerId === user.id || !EDITABLE.includes(report.status)) return report;
+  const b = await db('branches').where({ id: report.branchId }).first('engineerId');
+  if (!b || b.engineerId !== user.id) return report;
+  await db('reports').where({ id: report.id }).update({ engineerId: user.id, updatedAt: new Date() });
+  return { ...report, engineerId: user.id };
+}
+
 function assertEditable(report, user) {
   if (['VERIFIED_LOCKED', 'BILLED', 'SUPERSEDED'].includes(report.status)) fail(423, 'Report is locked — an authorised revision is required to change it');
   if (!EDITABLE.includes(report.status)) fail(409, 'Report is ' + report.status + ' — it can be edited only when Draft or Returned');
@@ -133,7 +142,9 @@ function assertEditable(report, user) {
 async function saveActivity(report, branch, code, area, body, user) {
   const latest = await M.latestActivities();
   const existing = await db('report_activities').where({ reportId: report.id, activityCode: code, workArea: area }).first();
-  const version = existing ? existing.activityVersion : (latest.find((c) => c.code === code) || {}).version;
+  // draft / returned reports always follow the latest activity master (what the app shows); locked ones keep their version
+  const latestV = (latest.find((c) => c.code === code) || {}).version;
+  const version = existing && !['DRAFT', 'RETURNED'].includes(report.status) ? existing.activityVersion : (latestV || (existing && existing.activityVersion));
   const conf = await M.activityVersion(code, version);
   if (!conf) fail(400, 'Unknown activity ' + code);
   if (!(conf.appliesTo || ['BRANCH']).includes(area)) fail(400, conf.name + ' does not apply to ' + area);
@@ -168,4 +179,4 @@ async function saveActivity(report, branch, code, area, body, user) {
   return { saved, existing, result: r };
 }
 
-module.exports = { EDITABLE, areasFor, configsFor, entryFrom, loadFull, validateReport, consolidate, assertEditable, saveActivity };
+module.exports = { adoptReport, EDITABLE, areasFor, configsFor, entryFrom, loadFull, validateReport, consolidate, assertEditable, saveActivity };

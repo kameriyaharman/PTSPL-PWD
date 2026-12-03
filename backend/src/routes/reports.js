@@ -9,7 +9,7 @@ router.use(auth);
 async function getScoped(req, id) {
   const report = await db('reports').where({ id }).first();
   if (!report || !(await canSeeBranch(req.user, report.branchId))) fail(404, 'Report not found');
-  return report;
+  return R.adoptReport(report, req.user);
 }
 
 // List (scoped) — filters: status, state, engineerId, branchId, from, to, flagged

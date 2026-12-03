@@ -51,7 +51,7 @@ router.post('/photos', auth, upload.single('file'), wrap(async (req, res) => {
   const kind = b.kind || 'ACTIVITY';
   let report = null; let branch = null;
   if (b.reportId) {
-    report = await db('reports').where({ id: b.reportId }).first();
+    report = await R.adoptReport(await db('reports').where({ id: b.reportId }).first(), req.user);
     if (!report) fail(404, 'Report not found');
     branch = await db('branches').where({ id: report.branchId }).first();
     if (['ACTIVITY', 'BM_SIGN', 'SIGNED_SHEET'].includes(kind)) R.assertEditable(report, req.user.role === 'ENGINEER' ? req.user : { ...req.user, role: 'ADMIN' });
@@ -93,7 +93,7 @@ router.post('/photos', auth, upload.single('file'), wrap(async (req, res) => {
 router.delete('/photos/:id', auth, wrap(async (req, res) => {
   const p = await db('photos').where({ id: req.params.id }).first();
   if (!p) fail(404, 'Photo not found');
-  if (p.reportId) R.assertEditable(await db('reports').where({ id: p.reportId }).first(), req.user);
+  if (p.reportId) R.assertEditable(await R.adoptReport(await db('reports').where({ id: p.reportId }).first(), req.user), req.user);
   await db('photos').where({ id: p.id }).del();
   await audit(req, 'Photo deleted', 'photo', p.id, p);
   res.json({ ok: true });

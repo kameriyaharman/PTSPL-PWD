@@ -145,6 +145,7 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-ramp-braille-photos-2026-12-02', codes: ['12'], note: 'Ramp Braille Signage: one "Supporting photos" slot (multiple photos) for Branch and ATM' },
     { key: 'fix:act-ramp-braille-qty-2026-12-03', codes: ['12'], note: 'Ramp Braille Signage: installed quantity typed by engineer (e.g. 3 or 4), same as Stair Start' },
     { key: 'fix:act-optional-braille-hearing-2026-12-03', codes: ['12', '13', '14', '15'], note: 'Ramp/Stair braille: no compulsory fields; hearing loop: installed quantity auto 1 (one machine)' },
+    { key: 'fix:act-tactile-legacy-2026-12-03', codes: ['03', '04'], note: 'Tactile entries saved with the old location (Entrance/Counter) count as Branch so their quantities show again' },
     { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
       note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
   ];

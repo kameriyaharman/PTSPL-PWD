@@ -89,7 +89,7 @@ module.exports = [
     sections: [
       { title: 'A. Strip Size', fields: [
         // Branch work area: Branch and/or Lift (both can be ticked) · ATM work area: ATM only
-        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], required: true, showIf: 'is_atm == 0' },
+        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], fallback: 'Branch', required: true, showIf: 'is_atm == 0' },
         { key: 'strip_len_mm', label: 'Strip / tile length', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'strip_wid_mm', label: 'Strip / tile width', unit: 'mm', type: 'number', required: true, default: 300 },
         { key: 'strip_area', label: 'Area per strip', unit: 'sq ft', type: 'formula', expr: 'strip_len_mm * strip_wid_mm / 92903.04', decimals: 3 },
@@ -119,7 +119,7 @@ module.exports = [
     measure: '{tiles} tiles · lift {lift_tiles} tiles · {total_studs} studs',
     sections: [
       { title: 'Warning Studs', fields: [
-        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], required: true, showIf: 'is_atm == 0' },
+        { key: 'location', label: 'Installed at', type: 'multiselect', options: ['Branch', 'Lift'], fallback: 'Branch', required: true, showIf: 'is_atm == 0' },
         { key: 'stud_dia_mm', label: 'Stud dia', unit: 'mm', type: 'number', default: 25 },
         { key: 'studs_per_tile', label: 'Studs per tile', type: 'number', default: 36 },
         { key: 'tile_len_mm', label: 'Tile length', unit: 'mm', type: 'number', required: true, default: 300 },

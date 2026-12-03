@@ -57,7 +57,9 @@ function compute(config, entry, limits) {
         (f.options || []).forEach((o) => { vars[f.key + '__' + slug(o)] = v === o ? 1 : 0; });
         break;
       case 'multiselect': {
-        const sel = Array.isArray(v) ? v : v ? [v] : [];
+        let sel = (Array.isArray(v) ? v : v ? [v] : []).filter((o) => (f.options || []).includes(o));
+        // value saved before the options changed (e.g. old "Entrance") → treat as the fallback option so earlier entries stay visible
+        if (!sel.length && f.fallback && (Array.isArray(v) ? v.length : v)) sel = [f.fallback];
         (f.options || []).forEach((o) => { vars[f.key + '__' + slug(o)] = sel.includes(o) ? 1 : 0; });
         break;
       }
