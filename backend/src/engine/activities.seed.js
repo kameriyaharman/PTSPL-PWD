@@ -228,10 +228,10 @@ module.exports = [
     code: '12', name: 'Ramp Braille Signage (SS)', short: 'Ramp Braille', appliesTo: ['BRANCH', 'ATM'], uom: 'Nos', group: 'SS Braille Sign', boqCode: 'B-12',
     measure: '{installed} Nos',
     sections: [{ title: 'Details', fields: [
-      { key: 'ramp', label: 'Ramp available', type: YN, required: true },
+      { key: 'ramp', label: 'Ramp available', type: YN },
       { key: 'location', label: 'Ramp location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
-      { key: 'placement', label: 'Placement verified', type: YN, required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number' },
+      { key: 'placement', label: 'Placement verified', type: YN },
     ] }],
     qtyExpr: 'installed',
     photos: [ph('p1', 'Supporting photos', 'POST')], // one slot, several photos (client: no before/during/after here)
@@ -240,10 +240,10 @@ module.exports = [
   {
     code: '13', name: 'Stair Start Braille Signage', short: 'Stair Start Braille', appliesTo: ['BRANCH', 'ATM'], uom: 'Nos', group: 'Stair Braille', boqCode: 'B-13',
     sections: [{ title: 'Details', fields: [
-      { key: 'staircase', label: 'Staircase available', type: YN, required: true },
+      { key: 'staircase', label: 'Staircase available', type: YN },
       { key: 'location', label: 'Staircase location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
-      { key: 'placement', label: 'Placement verified', type: YN, required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number' },
+      { key: 'placement', label: 'Placement verified', type: YN },
     ] }],
     qtyExpr: 'installed',
     photos: [ph('p1', 'Staircase start before', 'PRE'), ph('p2', 'Completed signage', 'POST'), ph('p3', 'Close-up', 'POST', false)],
@@ -253,10 +253,10 @@ module.exports = [
     code: '14', name: 'Stair End Braille Signage', short: 'Stair End Braille', appliesTo: ['BRANCH', 'ATM'], uom: 'Nos', group: 'Stair Braille', boqCode: 'B-14',
     linkedTo: '13',
     sections: [{ title: 'Details', fields: [
-      { key: 'staircase', label: 'Staircase available', type: YN, required: true },
+      { key: 'staircase', label: 'Staircase available', type: YN },
       { key: 'location', label: 'Staircase end location', type: 'text' },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true },
-      { key: 'placement', label: 'Placement verified', type: YN, required: true },
+      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number' },
+      { key: 'placement', label: 'Placement verified', type: YN },
     ] }],
     qtyExpr: 'installed',
     photos: [ph('p1', 'Staircase end before', 'PRE'), ph('p2', 'Completed signage', 'POST'), ph('p3', 'Close-up', 'POST', false)],
@@ -268,12 +268,11 @@ module.exports = [
     // make & model are the same at every branch (set once by admin in the master) — engineer enters only the serial number; always at the priority counter
     sections: [{ title: 'Installation & Testing — Contacta IL-PL20 at priority counter', fields: [
       { key: 'serial', label: 'Serial number', type: 'text', required: true },
-      { key: 'installed', label: 'Installed quantity', unit: 'Nos', type: 'number', required: true, default: 1 },
       { key: 'power', label: 'Power supply available', type: YN, required: true },
       { key: 'tested', label: 'Functional test conducted (with hearing aid)', type: YN, required: true },
       { key: 'result', label: 'Test result', type: 'select', options: ['Pass', 'Fail'], required: true },
     ] }],
-    qtyExpr: 'installed',
+    qtyExpr: '1', // one machine per branch
     checks: [
       { key: 'tested', label: 'Functional test done', expr: 'tested == 1', level: 'error', message: 'Hearing loop functional test not done' },
       { key: 'pass', label: 'Test passed', expr: 'result__pass == 1', level: 'flag', message: 'Hearing loop test failed' },
