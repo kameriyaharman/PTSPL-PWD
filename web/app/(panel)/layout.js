@@ -25,6 +25,8 @@ const NAV = [
 export default function PanelLayout({ children }) {
   const path = usePathname();
   const [user, setUser] = useState(null);
+  const [menu, setMenu] = useState(false); // phone: side menu folds behind a button
+  useEffect(() => { setMenu(false); }, [path]);
   useEffect(() => {
     if (!getToken()) { window.location.href = '/login'; return; }
     setUser(getUser());
@@ -33,8 +35,12 @@ export default function PanelLayout({ children }) {
   const on = (href) => (href === '/' ? path === '/' : path.startsWith(href));
   return (
     <div className="shell">
-      <aside className="side">
-        <div className="brand"><span className="brandlogo"><img src="/ptspl-logo.png" alt="Premium Tech Solutions" /></span><small>PWD Accessibility ERP</small></div>
+      <aside className={'side' + (menu ? ' open' : '')}>
+        <div className="sidetop">
+          <div className="brand"><span className="brandlogo"><img src="/ptspl-logo.png" alt="Premium Tech Solutions" /></span><small>PWD Accessibility ERP</small></div>
+          <button className="menubtn" onClick={() => setMenu(!menu)} aria-expanded={menu}>{menu ? '✕ Close' : '☰ Menu'}</button>
+        </div>
+        <div className="navlist">
         {NAV.map(([g, items]) => {
           const vis = items.filter((i) => !i[3] || i[3].includes(user.role));
           if (!vis.length) return null;
@@ -45,6 +51,7 @@ export default function PanelLayout({ children }) {
             </div>
           );
         })}
+        </div>
       </aside>
       <main className="main">
         <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 6 }}>
