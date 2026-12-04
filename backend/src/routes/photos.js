@@ -49,6 +49,8 @@ router.post('/photos', auth, upload.single('file'), wrap(async (req, res) => {
     if (dup) return res.json(dup); // idempotent offline re-sync
   }
   const kind = b.kind || 'ACTIVITY';
+  // client 4 Dec: BM digital signature removed for good (signature is taken manually on the sheet). Older apps may still send one — drop it.
+  if (kind === 'BM_SIGN') return res.json({ id: -1, kind, discarded: true });
   let report = null; let branch = null;
   if (b.reportId) {
     report = await R.adoptReport(await db('reports').where({ id: b.reportId }).first(), req.user);

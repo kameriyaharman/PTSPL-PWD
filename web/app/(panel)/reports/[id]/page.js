@@ -38,7 +38,6 @@ export default function ReportView() {
   const canRevise = ['ADMIN', 'SUPERVISOR'].includes(role) && ['VERIFIED_LOCKED', 'BILLED'].includes(report.status);
   const pendingX = exceptions.filter((x) => x.decision === 'PENDING');
   const sheets = photos.filter((p) => p.kind === 'SIGNED_SHEET');
-  const sign = photos.find((p) => p.kind === 'BM_SIGN');
   const bm = report.bm || {};
 
   const act = (fn, msg) => A.run(async () => { await fn(); setModal(null); setRemark(''); await reload(); }, msg);
@@ -75,7 +74,7 @@ export default function ReportView() {
               </div>
               <div>
                 <h3>Checks</h3>
-                {[['qtyMatch', 'Quantities match signed sheet'], ['signPresent', 'BM signature + stamp present'], ['idMatch', 'Report ID / revision match']].map(([k, l]) => (
+                {[['qtyMatch', 'Quantities match signed sheet'], ['signPresent', 'BM signature + stamp on the signed sheet'], ['idMatch', 'Report ID / revision match']].map(([k, l]) => (
                   <label key={k} className="row" style={{ marginBottom: 8 }}><input type="checkbox" checked={checks[k]} onChange={(e) => setChecks({ ...checks, [k]: e.target.checked })} /> {l}</label>
                 ))}
                 <F label="Verifier remark *"><textarea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Verified OK" /></F>
@@ -134,9 +133,8 @@ export default function ReportView() {
         <Card title="Branch Manager verification">
           <Table cols={[{ t: 'Field', k: 'k' }, { t: 'Value', k: 'v' }]} keyField="k" rows={[
             { k: 'BM name', v: bm.name }, { k: 'Employee no.', v: bm.empNo }, { k: 'Mobile', v: bm.mobile }, { k: 'BM remarks', v: bm.remarks },
-            { k: 'Digital acknowledgement', v: report.bmSignedAt ? fmtDate(report.bmSignedAt, 1) : 'Pending' }, { k: 'Overall site status', v: report.siteStatus }, { k: 'Remarks', v: report.remarks },
+            { k: 'Overall site status', v: report.siteStatus }, { k: 'Remarks', v: report.remarks },
           ]} />
-          {sign && <div style={{ marginTop: 8, maxWidth: 220 }}><Photo p={{ ...sign, label: 'BM signature' }} onOpen={setLb} /></div>}
           <h3 style={{ marginTop: 12 }}>Signed sheets</h3>
           <div className="photos">{sheets.map((p) => <Photo key={p.id} p={p} onOpen={setLb} />)}</div>
           {!sheets.length && <div className="muted small">Not uploaded.</div>}

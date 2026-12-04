@@ -1,33 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, Alert, Modal, Pressable } from 'react-native';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { WebView } from 'react-native-webview';
 import NetInfo from '@react-native-community/netinfo';
 import * as S from '../../../lib/store';
 import { api } from '../../../lib/api';
 import { syncNow } from '../../../lib/sync';
 import { captureGpsPhoto } from '../../../lib/gps';
 import { consolidate, finalValidation, editable } from '../../../lib/reports';
-import { Screen, Card, Field, Btn, Muted, Row, C, Select, Badge, GpsPhoto, Label } from '../../../lib/ui';
+import { Screen, Card, Field, Btn, Muted, Row, C, Select, GpsPhoto, Label } from '../../../lib/ui';
 
 const SITE = ['Completed', 'Completed with exceptions', 'Partially completed', 'Work pending'];
-const SIG_HTML = `<html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"></head><body style="margin:0;background:#fff">
-<canvas id="c" style="width:100vw;height:220px;border-bottom:1px dashed #94a3b8;touch-action:none"></canvas>
-<div style="display:flex;gap:8px;padding:10px"><button onclick="clr()" style="flex:1;padding:12px">Clear</button><button onclick="done()" style="flex:1;padding:12px;background:#0f2a4a;color:#fff;border:0;border-radius:8px">Use signature</button></div>
-<script>var c=document.getElementById('c'),x=c.getContext('2d'),d=false,used=false;c.width=c.clientWidth*2;c.height=440;x.scale(2,2);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#0f172a';
-function p(e){var r=c.getBoundingClientRect(),t=e.touches?e.touches[0]:e;return[t.clientX-r.left,t.clientY-r.top]}
-c.addEventListener('touchstart',function(e){d=true;used=true;var q=p(e);x.beginPath();x.moveTo(q[0],q[1]);e.preventDefault()});
-c.addEventListener('touchmove',function(e){if(!d)return;var q=p(e);x.lineTo(q[0],q[1]);x.stroke();e.preventDefault()});
-c.addEventListener('touchend',function(){d=false});
-function clr(){x.clearRect(0,0,c.width,c.height);used=false}
-function done(){if(!used)return;window.ReactNativeWebView.postMessage(c.toDataURL('image/png'))}</script></body></html>`;
-
 export default function BmSubmit() {
   const { rid } = useLocalSearchParams();
   const [r, setR] = useState(null);
   const [acts, setActs] = useState(null);
   const [bm, setBm] = useState({});
-  const [sig, setSig] = useState(false);
   const [busy, setBusy] = useState(false);
   const [xReq, setXReq] = useState(null);
   const load = useCallback(async () => { const rep = await S.getReport(rid); setR(rep); setBm(rep.bm || {}); setActs(await S.cacheGet('activities')); }, [rid]);
@@ -38,21 +25,11 @@ export default function BmSubmit() {
   const c = consolidate(r, acts.activities, acts.limits);
   const v = finalValidation(r, acts.activities, acts.limits);
   const sheets = r.photos.filter((p) => p.kind === 'SIGNED_SHEET');
-  const sign = r.photos.find((p) => p.kind === 'BM_SIGN');
   const pendingWork = c.lines.filter((l) => ['NOT_STARTED', 'WIP'].includes(l.res.status)).length;
 
   const saveBm = async (extra = {}) => {
     await S.patchReport(rid, { bm, ...extra });
     await S.enqueue('UPDATE_REPORT', { localId: rid, body: { bm, siteStatus: extra.siteStatus ?? r.siteStatus, remarks: extra.remarks ?? r.remarks } });
-  };
-  const onSig = async (dataUrl) => {
-    setSig(false);
-    const uri = await S.writeBase64Png(dataUrl.split(',')[1]);
-    const ph = { clientId: S.uid(), uri, kind: 'BM_SIGN', label: 'BM signature', takenAt: new Date().toISOString() };
-    await S.patchReport(rid, (cur) => ({ bm, bmSignedAt: new Date().toISOString(), photos: [...cur.photos.filter((p) => p.kind !== 'BM_SIGN'), ph] }));
-    await S.enqueue('UPDATE_REPORT', { localId: rid, body: { bm } });
-    await S.enqueue('UPLOAD_PHOTO', { localId: rid, clientId: ph.clientId });
-    await S.enqueue('UPDATE_REPORT', { localId: rid, body: { bmAcknowledge: true } });
   };
   const addSheet = async (gallery) => {
     try {
@@ -100,11 +77,9 @@ export default function BmSubmit() {
       <Card title="Activity-wise quantities (review)">
         {c.materials.map((m) => <Row key={m.material} style={{ marginBottom: 5 }}><Text style={{ flex: 1 }}>{m.material}</Text><Text style={{ fontWeight: '700' }}>{m.total} {m.uom}</Text></Row>)}
       </Card>
-      <Card title="BM remarks & digital signature">
+      <Card title="BM remarks">
         <Field value={bm.remarks} onChange={(x) => setBm({ ...bm, remarks: x })} multiline placeholder="Work done satisfactorily…" editable={can} />
-        {sign ? <View style={{ width: '60%' }}><GpsPhoto p={sign} label="BM signature" /></View> : null}
-        {r.bmSignedAt ? <Badge c="green">✓ Acknowledged {new Date(r.bmSignedAt).toLocaleString()}</Badge> : <Muted>BM must review all quantities above before signing.</Muted>}
-        {can && <Btn small kind="ghost" title={sign ? 'Re-sign' : '✍ BM signs here'} onPress={() => setSig(true)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />}
+        <Muted>BM signs the printed sheets by hand — no digital signature in the app.</Muted>
       </Card>
       <Card title="Upload physically signed sheets">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
@@ -132,13 +107,6 @@ export default function BmSubmit() {
         {v.ok ? <Text style={{ color: C.green, fontWeight: '700', marginTop: 6 }}>✓ All checks passed — ready to submit</Text> : <Muted style={{ marginTop: 6 }}>Incomplete report cannot be submitted. Fix the items above, or request a supervisor exception.</Muted>}
       </Card>
 
-      <Modal visible={sig} animationType="slide" onRequestClose={() => setSig(false)}>
-        <View style={{ flex: 1, paddingTop: 40, backgroundColor: '#fff' }}>
-          <Text style={{ fontSize: 17, fontWeight: '800', padding: 14 }}>BM digital signature — {bm.name || ''}</Text>
-          <WebView originWhitelist={['*']} source={{ html: SIG_HTML }} onMessage={(ev) => onSig(ev.nativeEvent.data)} style={{ flex: 1 }} />
-          <Btn kind="ghost" title="Cancel" onPress={() => setSig(false)} style={{ margin: 14, flex: 0 }} />
-        </View>
-      </Modal>
       {xReq && <ExceptionModal issue={xReq} onClose={() => setXReq(null)} onSave={requestException} />}
     </Screen>
   );

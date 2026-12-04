@@ -36,6 +36,7 @@ async function run() {
   await oneTimeFix20251203b();
   await oneTimeReportSerials();
   await oneTimeRenumberSubmitted();
+  await oneTimeDropDigitalSignatures();
   await db.destroy();
 }
 
@@ -282,4 +283,18 @@ async function oneTimeRenumberSubmitted() {
     await trx('settings').insert({ key, value: JSON.stringify({ next: n, map: map.map((m) => m.from + ' -> ' + m.to) }) });
   });
   console.log('Data fix ' + key + ': ' + map.map((m) => m.from + '->' + m.to).join(', ') + ' · next ' + n);
+}
+
+/* 4 Dec: client — BM digital signature removed permanently (signature is taken by hand on the sheets). Delete the stored ones. */
+async function oneTimeDropDigitalSignatures() {
+  const key = 'fix:drop-bm-digital-signatures-2026-12-04';
+  if (await db('settings').where({ key }).first()) return;
+  const fs = require('fs'); const path = require('path');
+  const dir = path.resolve(process.env.UPLOAD_DIR || './uploads');
+  const rows = await db('photos').where({ kind: 'BM_SIGN' }).select('id', 'filePath', 'reportId');
+  for (const r of rows) { try { if (r.filePath) fs.unlinkSync(path.join(dir, r.filePath)); } catch (e) { /* already gone */ } }
+  await db('photos').where({ kind: 'BM_SIGN' }).del();
+  await db('reports').whereNotNull('bmSignPhotoId').update({ bmSignPhotoId: null });
+  await db('settings').insert({ key, value: JSON.stringify({ deleted: rows.length }) });
+  console.log('Data fix ' + key + ': ' + rows.length + ' signature images deleted');
 }

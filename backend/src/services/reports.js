@@ -82,7 +82,6 @@ async function validateReport(full) {
   }
   const bm = report.bm || {};
   if (!bm.name || !bm.empNo || !bm.mobile) issues.push({ activityCode: '20', name: 'BM Verification', workArea: 'ALL', msg: 'BM name, employee no. and mobile required' });
-  if (!report.bmSignedAt) issues.push({ activityCode: '20', name: 'BM Verification', workArea: 'ALL', msg: 'BM digital signature / acknowledgement pending' });
   if (!photos.some((p) => p.kind === 'SIGNED_SHEET')) issues.push({ activityCode: '20', name: 'Signed sheets', workArea: 'ALL', msg: 'Upload physically signed Material Utilisation & BM sign-off sheets' });
   return { ok: issues.length === 0, issues, flags, checkedAt: new Date().toISOString() };
 }

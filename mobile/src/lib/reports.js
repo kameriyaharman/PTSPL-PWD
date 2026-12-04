@@ -79,7 +79,6 @@ export function finalValidation(r, configs, limits) {
   }
   const bm = r.bm || {};
   if (!bm.name || !bm.empNo || !bm.mobile) issues.push({ code: '20', name: 'BM details', area: 'ALL', msg: 'BM name, employee no. and mobile required' });
-  if (!r.bmSignedAt) issues.push({ code: '20', name: 'BM signature', area: 'ALL', msg: 'BM digital signature pending' });
   if (!(r.photos || []).some((p) => p.kind === 'SIGNED_SHEET')) issues.push({ code: '20', name: 'Signed sheets', area: 'ALL', msg: 'Upload physically signed sheets' });
   return { ok: !issues.length, issues, flags };
 }
