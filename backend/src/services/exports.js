@@ -245,7 +245,8 @@ async function reportPdf(reportId) {
     ['Overall Site Status', report.siteStatus || (pending.length ? 'Work pending' : 'Completed')],
     ['Overall Remarks / Pending Work', [bm.remarks, report.remarks, pending.length ? 'Pending: ' + pending.map((x) => `${x.a.activityCode} ${x.conf.short || x.conf.name}${x.area === 'ATM' ? ' (ATM)' : ''}`).join(', ') : null].filter(Boolean).join('\n')],
   ]);
-  // client 3 Dec: BM digital signature not required in the report
+  // client 3 Dec: no digital signature; 6 Dec: hand sign-off block with every field compulsory
+  ensure(200); signoffBlock(doc, L, W); 
 
   // ---- 6. Approval trail
   section('Approval & Verification');
@@ -288,16 +289,31 @@ function utilTable(doc, table, cons) {
   table([{ t: 'Item', w: 0.22 }, { t: 'B/ATM', w: 0.09 }, { t: 'UOM', w: 0.07 }, { t: 'Measurement', w: 0.22 }, { t: 'Qty', w: 0.08 }, { t: 'Status', w: 0.13 }, { t: 'Reason / remarks', w: 0.19 }],
     cons.lines.filter((l) => l.billable).map((l) => [l.item, l.workArea === 'ATM' ? 'ATM' : 'B', l.uom, l.measure, l.qty, l.exec, [l.reason, l.remarks].filter(Boolean).join(' · ')]), { size: 8 });
 }
+
+/* client 6 Dec: hand sign-off block — every field compulsory, report not considered if any is missing */
+const SIGN_FIELDS = ['Signature', 'Name', 'Employee Number', 'Mobile Number', 'Date'];
+function signoffBlock(doc, x, w, title = 'Branch Manager Sign-off (to be filled by hand)') {
+  const rowH = 26; const h = 22 + SIGN_FIELDS.length * rowH + 26;
+  if (doc.y + h > doc.page.height - 50) { doc.addPage(); doc.y = 40; }
+  const y0 = doc.y; const sealW = Math.min(150, w * 0.3); const lw = w - sealW - 14;
+  doc.rect(x, y0, w, h).lineWidth(0.8).strokeColor('#94a3b8').stroke();
+  doc.font('B').fontSize(9).fillColor('#0f2a4a').text(title, x + 10, y0 + 8, { width: w - 20 });
+  SIGN_FIELDS.forEach((f, i) => {
+    const y = y0 + 24 + i * rowH;
+    doc.font('B').fontSize(9).fillColor('#0f172a').text(f + ' :', x + 10, y + 8, { width: 105 });
+    doc.moveTo(x + 118, y + 19).lineTo(x + lw, y + 19).lineWidth(0.6).strokeColor('#64748b').stroke();
+  });
+  const sx = x + w - sealW - 10; const sy = y0 + 26; const sh = SIGN_FIELDS.length * rowH - 6;
+  doc.rect(sx, sy, sealW, sh).dash(3, { space: 3 }).strokeColor('#94a3b8').stroke().undash();
+  doc.font('B').fontSize(9).fillColor('#64748b').text('Branch Seal :', sx, sy + sh / 2 - 5, { width: sealW, align: 'center' });
+  doc.font('B').fontSize(8.5).fillColor('#b91c1c').text('Compulsory — if any of the above is missing, the report will not be considered.', x + 10, y0 + h - 18, { width: w - 20 });
+  doc.x = x; doc.y = y0 + h + 10;
+}
 function ackBlock(doc, text) {
   if (doc.y + 90 > doc.page.height - 50) doc.addPage();
   doc.moveDown(1).font('R').fontSize(9.5).fillColor('#0f172a').text(text);
-  doc.moveDown(2.2);
-  const y = doc.y;
-  doc.text('BM Signature ____________________', 40, y);
-  doc.text('Date __________', 280, y);
-  doc.rect(420, y - 30, 130, 60).strokeColor('#94a3b8').stroke();
-  doc.fontSize(8).fillColor('#94a3b8').text('Branch stamp', 450, y + 32);
-  doc.x = 40; doc.y = y + 50;
+  doc.moveDown(0.8);
+  signoffBlock(doc, 40, doc.page.width - 80);
 }
 
 /** Print-ready Material Utilisation sheet + BM sign-off sheet (to sign & stamp physically). */

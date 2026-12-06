@@ -297,7 +297,7 @@ router.get('/me/home', wrap(async (req, res) => {
   const u = req.user;
   const sites = await db('branches').where({ engineerId: u.id }).count('* as n').first();
   const reports = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').where('r.engineerId', u.id).whereNot('r.status', 'SUPERSEDED')
-    .select('r.id', 'r.status', 'r.reportNo', 'r.supervisorRemark', 'r.verifierRemark', 'b.name as branchName', 'b.solId');
+    .select('r.id', 'r.status', 'r.reportNo', 'r.supervisorRemark', 'r.verifierRemark', 'r.branchId', 'r.updatedAt', 'b.name as branchName', 'b.solId');
   const cnt = (s) => reports.filter((r) => s.includes(r.status)).length;
   const sched = await db('schedules as s').join('branches as b', 'b.id', 's.branchId').where('s.engineerId', u.id).where('s.date', today())
     .select('s.*', 'b.name as branchName', 'b.solId', 'b.id as branchId');
@@ -305,6 +305,8 @@ router.get('/me/home', wrap(async (req, res) => {
   res.json({
     assigned: Number(sites.n), completed: cnt(['APPROVED', 'VERIFIED_LOCKED', 'BILLED']), drafts: cnt(['DRAFT']), submitted: cnt(['SUBMITTED']),
     returned: reports.filter((r) => r.status === 'RETURNED'), schedule: sched, attendance: att || null,
+    // every report of this engineer on the server — the app pulls any it doesn't have (reinstall, cleared data, older app)
+    open: reports.map((r) => ({ id: r.id, branchId: r.branchId, status: r.status, updatedAt: r.updatedAt })),
   });
 }));
 

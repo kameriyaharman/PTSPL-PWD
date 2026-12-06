@@ -158,6 +158,8 @@ export async function refreshCaches() {
     await S.cacheSet('activities', acts);
     if (home) await S.cacheSet('home', home);
     try { await S.cacheSet('materials', await api('/materials')); await S.cacheSet('van', (await api('/stock/balance')).van); } catch (e) { /* ignore */ }
+    // reports that exist on the server but not (or not linked) on this phone — pull them in so nothing looks "lost"
+    if (home && Array.isArray(home.open)) await adoptServerReports(home.open);
     // pull server state of reports that changed status (returned / approved / locked)
     const all = await S.listReports();
     for (const r of Object.values(all)) {
@@ -167,6 +169,41 @@ export async function refreshCaches() {
       try { const full = await api('/reports/' + r.serverId); await S.saveReport(S.fromServer(full, r)); } catch (e) { /* keep local */ }
     }
   } catch (e) { /* offline */ }
+}
+
+const filled = (e) => !!e && (e.status && e.status !== 'NOT_STARTED' || e.applicable === false || Object.values(e.values || {}).some((v) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
+
+/**
+ * 6 Dec: an engineer's phone showed a branch as all "Not Started" while the server had her data (report created
+ * from another install / cleared app data, local copy never linked). For every server report of this engineer:
+ *  - no local copy → download it;
+ *  - local copy for the same branch but never linked (no serverId) → link it, keep server data, and keep (and push)
+ *    only what was really filled in on this phone.
+ */
+async function adoptServerReports(open) {
+  const all = await S.listReports();
+  const locals = Object.values(all);
+  for (const o of open) {
+    if (o.status === 'SUPERSEDED') continue;
+    if (locals.some((r) => String(r.serverId) === String(o.id))) continue;
+    const local = locals.find((r) => !r.serverId && String(r.branchId) === String(o.branchId) && r.status !== 'SUPERSEDED');
+    let full; try { full = await api('/reports/' + o.id); } catch (e) { continue; }
+    if (!local) { await S.saveReport(S.fromServer(full, null)); continue; }
+    const base = S.fromServer(full, { ...local, dirty: false });
+    const mine = Object.entries(local.activities || {}).filter(([, e]) => filled(e));
+    const merged = { ...base, activities: { ...base.activities, ...Object.fromEntries(mine) }, dirty: mine.length > 0 };
+    await S.saveReport(merged);
+    // drop the pending "create report" for it and re-send what was filled here
+    const q = await S.queue();
+    await S.setQueue(q.filter((x) => !(x.type === 'CREATE_REPORT' && x.payload.localId === local.localId)));
+    for (const [k] of mine) { const [code, area] = k.split('|'); await S.enqueue('SAVE_ACTIVITY', { localId: local.localId, code, area }); }
+  }
+  // a local report that was never created on the server and has nothing queued → queue its creation again
+  const q2 = await S.queue(); const now = await S.listReports();
+  for (const r of Object.values(now)) {
+    if (r.serverId || r.status === 'SUPERSEDED') continue;
+    if (!q2.some((x) => x.type === 'CREATE_REPORT' && x.payload.localId === r.localId)) await S.enqueue('CREATE_REPORT', { localId: r.localId });
+  }
 }
 
 async function heartbeat() {

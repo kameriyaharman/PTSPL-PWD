@@ -37,7 +37,6 @@ async function run() {
   await oneTimeReportSerials();
   await oneTimeRenumberSubmitted();
   await oneTimeDropDigitalSignatures();
-  await diagReports();
   await db.destroy();
 }
 
@@ -300,18 +299,3 @@ async function oneTimeDropDigitalSignatures() {
   console.log('Data fix ' + key + ': ' + rows.length + ' signature images deleted');
 }
 
-/* read-only diagnostics in the deploy log (6 Dec: SOL 1092 data reported missing) */
-async function diagReports() {
-  try {
-    const rows = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').leftJoin('users as u', 'u.id', 'r.engineerId')
-      .whereIn('b.solId', ['1092', '1092-A']).orWhereIn('r.id', [13, 14])
-      .select('r.id', 'r.reportNo', 'r.status', 'r.workArea', 'r.clientId', 'r.createdAt', 'r.updatedAt', 'b.solId', 'b.name', 'b.id as bid', 'u.name as eng', 'r.engineerId');
-    for (const r of rows) {
-      const acts = await db('report_activities').where({ reportId: r.id }).select('activityCode', 'workArea', 'status', 'updatedAt');
-      const ph = await db('photos').where({ reportId: r.id }).count('* as c').first();
-      console.log('DIAG report', JSON.stringify({ ...r, acts: acts.map((a) => a.activityCode + a.workArea[0] + ':' + a.status).join(' '), photos: ph.c }));
-    }
-    const dup = await db('reports').whereNotIn('status', ['SUPERSEDED']).groupBy('branchId').havingRaw('count(*) > 1').select('branchId', db.raw('array_agg(id) as ids'));
-    console.log('DIAG duplicate open reports per branch', JSON.stringify(dup));
-  } catch (e) { console.log('DIAG failed', e.message); }
-}
