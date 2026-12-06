@@ -319,4 +319,28 @@ module.exports = [
     photos: [ph('p1', 'Wheelchair space inside ATM', 'POST')],
     naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
+  {
+    // client 6 Dec: one reading magnifying glass handed over at every branch (billed per piece)
+    code: '19', name: 'Reading Magnifying Glass', short: 'Magnifier', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Magnifying Glass', boqCode: 'B-19',
+    measure: '{handed} handed over',
+    sections: [{ title: 'Handover', fields: [
+      { key: 'handed', label: 'Magnifying glass handed over to branch', type: YN, required: true },
+      { key: 'receivedBy', label: 'Received by (name)', type: 'text' },
+    ] }],
+    qtyExpr: 'handed == 1 ? 1 : 0',
+    photos: [ph('p1', 'Magnifying glass handed over', 'POST')],
+    naReasons: NA_COMMON, existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
+  },
+  {
+    // client 6 Dec: Push / Pull braille signage on doors — 1 set = Push + Pull
+    code: '21', name: 'Braille Signage for Door Operation (Push / Pull)', short: 'Door Braille', appliesTo: ['BRANCH', 'ATM'], uom: 'Sets', group: 'Door Braille', boqCode: 'B-21',
+    measure: '{installed} Sets',
+    sections: [{ title: 'Details', fields: [
+      { key: 'location', label: 'Door location', type: 'text' },
+      { key: 'installed', label: 'Sets installed (1 set = Push + Pull)', unit: 'Sets', type: 'number' },
+    ] }],
+    qtyExpr: 'installed',
+    photos: [ph('p1', 'Push / Pull signage installed', 'POST')],
+    naReasons: ['No push / pull door at this site', ...NA_COMMON], existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
+  },
 ];

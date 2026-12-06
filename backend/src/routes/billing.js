@@ -44,8 +44,7 @@ async function buildWorksheet({ state, from, to }) {
   for (const rep of reports) {
     const full = await R.loadFull(rep.id);
     const cons = await R.consolidate(full);
-    for (const l of cons.lines) {
-      if (!l.billable || !(l.qty > 0)) continue;
+    for (const l of require('../services/billingSheet').billItems(cons.lines)) { // client sets (07+08, 09+10, 13+14, 12 in pairs)
       const sourceKey = l.key;
       if (billedKeys.has(sourceKey)) { skipped.push(sourceKey); continue; }
       const rate = rates.find((x) => x.activityCode === l.activityCode && new Date(x.effectiveFrom) <= new Date(rep.verifiedAt));

@@ -27,6 +27,32 @@ function pickRate(rates, code, when) {
     || rates.filter((r) => r.activityCode === code && r.active !== false).sort((a, b) => new Date(b.effectiveFrom) - new Date(a.effectiveFrom))[0] || null;
 }
 
+/* Client set definitions (6 Dec): some rate items are billed per SET made of two app activities.
+   'max' — one set = one of each (e.g. May I Help You + Priority board); sets = the larger of the two counts.
+   'pair' — one set = 2 pieces of the same activity (Ramp start + Ramp end braille); sets = pieces ÷ 2, rounded up. */
+const SETS = [
+  { code: '07+08', of: ['07', '08'], how: 'max', item: 'Vinyl Floor Marking Stickers (set: May I Help You + Teller counter)' },
+  { code: '09+10', of: ['09', '10'], how: 'max', item: 'Acrylic L-Shape Counter Signages (set: May I Help You + Priority / Senior Citizen)' },
+  { code: '13+14', of: ['13', '14'], how: 'max', item: 'Acrylic Embossed Braille Signage (set: Stair Start + Stair End)' },
+  { code: '12', of: ['12'], how: 'pair', item: 'SS 304 Braille Signage for Handrails (set: Ramp Start + Ramp End)' },
+];
+/** consolidated report lines → billable items (activity or set) per work area, with a stable source key */
+function billItems(consLines) {
+  const out = []; const used = new Set();
+  const live = consLines.filter((l) => l.billable && l.qty > 0);
+  const prefix = (l) => String(l.key || '').split('|')[0];
+  for (const st of SETS) {
+    for (const area of [...new Set(live.filter((l) => st.of.includes(l.activityCode)).map((l) => l.workArea))]) {
+      const ls = live.filter((l) => st.of.includes(l.activityCode) && l.workArea === area);
+      ls.forEach((l) => used.add(l.key));
+      const qty = st.how === 'pair' ? Math.ceil(ls.reduce((a, l) => a + l.qty, 0) / 2) : Math.max(...ls.map((l) => l.qty));
+      if (qty > 0) out.push({ activityCode: st.code, workArea: area, item: st.item, uom: 'Set', qty, key: `${prefix(ls[0])}|${st.code}|${area}` });
+    }
+  }
+  for (const l of live) if (!used.has(l.key)) out.push({ activityCode: l.activityCode, workArea: l.workArea, item: l.item, uom: l.uom, qty: l.qty, key: l.key });
+  return out;
+}
+
 async function build(reportId) {
   const full = await R.loadFull(reportId);
   const cons = await R.consolidate(full);
@@ -34,12 +60,13 @@ async function build(reportId) {
   const rates = await db('rate_master').where({ active: true });
   const when = report.verifiedAt || report.submittedAt || report.updatedAt;
   const lines = []; const missing = [];
-  for (const l of cons.lines) {
-    if (!l.billable || !(l.qty > 0)) continue;
+  for (const l of billItems(cons.lines)) {
     const r = pickRate(rates, l.activityCode, when);
     if (!r) { missing.push(`${l.activityCode} ${l.item}`); continue; }
     lines.push({ code: l.activityCode, item: r.item || l.item, area: l.workArea === 'ATM' ? 'ATM' : 'Branch', uom: r.uom || l.uom, qty: round(l.qty, 2), rate: Number(r.rate), amount: round(l.qty * Number(r.rate), 2), boqCode: r.boqCode, poNo: r.poNo });
   }
+  const ord = (c) => parseInt(String(c), 10) || 99;
+  lines.sort((a, b) => ord(a.code) - ord(b.code) || (a.area === 'ATM') - (b.area === 'ATM'));
   const cont = pickRate(rates, 'CONT', when);
   if (cont && lines.length) lines.push({ code: 'CONT', item: cont.item || 'Contingency & Installation Charges', area: '—', uom: cont.uom || 'Fixed', qty: 1, rate: Number(cont.rate), amount: Number(cont.rate), boqCode: cont.boqCode, poNo: cont.poNo });
   const total = round(lines.reduce((s, x) => s + x.amount, 0), 2);
@@ -121,4 +148,4 @@ async function summary({ state } = {}) {
   return out;
 }
 
-module.exports = { build, pdf, excel, summary };
+module.exports = { build, pdf, excel, summary, billItems, SETS };

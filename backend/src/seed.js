@@ -38,6 +38,7 @@ async function run() {
   await oneTimeRenumberSubmitted();
   await oneTimeDropDigitalSignatures();
   await oneTimeClientRates();
+  await oneTimeClientRateSets();
   await db.destroy();
 }
 
@@ -151,6 +152,7 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-ramp-braille-qty-2026-12-03', codes: ['12'], note: 'Ramp Braille Signage: installed quantity typed by engineer (e.g. 3 or 4), same as Stair Start' },
     { key: 'fix:act-optional-braille-hearing-2026-12-03', codes: ['12', '13', '14', '15'], note: 'Ramp/Stair braille: no compulsory fields; hearing loop: installed quantity auto 1 (one machine)' },
     { key: 'fix:act-tactile-legacy-2026-12-03', codes: ['03', '04'], note: 'Tactile entries saved with the old location (Entrance/Counter) count as Branch so their quantities show again' },
+    { key: 'fix:act-magnifier-door-braille-2026-12-06', codes: ['19', '21'], note: 'New: 19 Reading Magnifying Glass (1 handed over per branch), 21 Braille Signage for Door Operation (Push / Pull, 1 set = Push + Pull)' },
     { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
       note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
   ];
@@ -159,8 +161,12 @@ async function oneTimeActivityFixes() {
     let n = 0;
     for (const a of ACTS.filter((x) => SYNC.codes.includes(x.code))) {
       const cur = await db('activity_master').where({ code: a.code }).orderBy('version', 'desc').first();
-      if (!cur) continue;
       const { code, name, inactive, ...config } = a;
+      if (!cur) { // a brand-new activity
+        await db('activity_master').insert({ code, version: 1, name, config: JSON.stringify({ name, ...config }), active: !inactive });
+        await db('audit_log').insert({ userName: 'system', action: 'Activity added', entity: 'activity', recordId: `${code} v1`, after: JSON.stringify({ note: SYNC.note }) });
+        n++; continue;
+      }
       await db('activity_master').insert({ code, version: cur.version + 1, name, config: JSON.stringify({ name, ...config }), active: !inactive });
       await db('audit_log').insert({ userName: 'system', action: 'Activity master updated', entity: 'activity', recordId: `${code} v${cur.version + 1}`, after: JSON.stringify({ note: SYNC.note }) });
       n++;
@@ -328,4 +334,28 @@ async function oneTimeClientRates() {
     await trx('settings').insert({ key, value: JSON.stringify({ rates: rows.length }) });
   });
   console.log('Data fix ' + key + ': ' + rows.length + ' rates loaded');
+}
+
+/* 6 Dec (2): client confirmed sets — L-shape boards (May I Help You + Priority/Senior Citizen) = 1 set, floor stickers
+   (May I Help You + Teller) = 1 set, stair braille (start + end) = 1 set, ramp braille (start + end) = 1 set;
+   + magnifying glass ₹1,100 per piece, door Push/Pull braille ₹1,200 per set. Contingency stays once per site. */
+async function oneTimeClientRateSets() {
+  const key = 'fix:client-rate-sets-2026-12-06';
+  if (await db('settings').where({ key }).first()) return;
+  const PO = 'Equitas PWD';
+  const rows = [
+    ['07+08', 'Vinyl Floor Marking Stickers (set: May I Help You + Teller counter)', 'Set', 1500],
+    ['09+10', 'Acrylic L-Shape Counter Signages (set: May I Help You + Priority / Senior Citizen)', 'Set', 1500],
+    ['13+14', 'Acrylic Embossed Braille Signage (set: Stair Start + Stair End)', 'Set', 1200],
+    ['12', 'SS 304 Braille Signage for Handrails (set: Ramp Start + Ramp End)', 'Set', 1200],
+    ['11', 'Accessibility Braille Signages (set of 7)', 'Set', 1500],
+    ['19', 'Reading Magnifying Glass', 'Piece', 1100],
+    ['21', 'Braille Signage for Door Operation (set: Push + Pull)', 'Set', 1200],
+  ];
+  await db.transaction(async (trx) => {
+    await trx('rate_master').where({ active: true }).whereIn('activityCode', ['07', '08', '09', '10', '11', '12', '13', '14', '19', '21']).update({ active: false });
+    for (const [code, item, uom, rate] of rows) await trx('rate_master').insert({ boqCode: 'S-' + code, item, activityCode: code, uom, poNo: PO, rate, effectiveFrom: '2026-11-01', active: true });
+    await trx('settings').insert({ key, value: JSON.stringify({ rates: rows.length }) });
+  });
+  console.log('Data fix ' + key + ': ' + rows.length + ' set rates loaded');
 }
