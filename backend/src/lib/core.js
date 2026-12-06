@@ -10,7 +10,8 @@ const PERMS = {
   'report.approve': ['ADMIN', 'SUPERVISOR'],
   'report.verify': ['ADMIN', 'CENTRAL'],
   'report.revise': ['ADMIN', 'SUPERVISOR'],
-  'billing': ['ADMIN', 'FINANCE'],
+  'billing': ['ADMIN'], // client 6 Dec: billing, inventory, expenses — Admin only
+  'money': ['ADMIN'],
   'masters': ['ADMIN'],
   'export': ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE'],
   'audit': ['ADMIN'],

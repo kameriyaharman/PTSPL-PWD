@@ -9,13 +9,13 @@ const NAV = [
   ['OVERVIEW', [['/', '▦', 'Dashboard & MIS']]],
   ['OPERATIONS', [
     ['/schedule', '🗓', 'Inspection Schedule'], ['/attendance', '🕘', 'Attendance & GPS'], ['/engineers', '👷', 'Engineers'],
-    ['/tickets', '🎫', 'Complaints & Tickets'], ['/inventory', '📦', 'Inventory & Materials'], ['/progress', '📈', 'Daily Work Progress'],
+    ['/tickets', '🎫', 'Complaints & Tickets'], ['/inventory', '📦', 'Inventory & Materials', ['ADMIN']], ['/progress', '📈', 'Daily Work Progress'],
   ]],
   ['REPORT WORKFLOW', [
     ['/approvals', '✔', 'Approvals', ['ADMIN', 'SUPERVISOR']], ['/verification', '🔒', 'Verification & Lock', ['ADMIN', 'CENTRAL']],
     ['/gallery', '🖼', 'Photo Gallery'], ['/exports', '⬇', 'Reports & Export'],
   ]],
-  ['FINANCE', [['/billing', '💰', 'Billing (PO / BOQ)', ['ADMIN', 'FINANCE']], ['/expenses', '🧾', 'Expenses & Vendors']]],
+  ['FINANCE', [['/billing', '💰', 'Billing (PO / BOQ)', ['ADMIN']], ['/expenses', '🧾', 'Expenses & Vendors', ['ADMIN']]]],
   ['MASTERS', [
     ['/branches', '🏦', 'Branch Master & BOQ'], ['/activities', '🧩', 'Activity & Formula Master', ['ADMIN']], ['/users', '👥', 'Users & Roles', ['ADMIN']],
   ]],

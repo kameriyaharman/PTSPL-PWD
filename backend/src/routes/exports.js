@@ -33,11 +33,11 @@ async function cached(kind, r, make) {
 }
 
 // report-wise billing sheet: installed qty × Rate Master rate (client, 6 Dec)
-router.get('/reports/:id/billing', need('export'), wrap(async (req, res) => { const r = await scoped(req); res.json(await BS.build(r.id)); }));
-router.get('/reports/:id/billing.pdf', need('export'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.pdf(r.id), 'application/pdf', `${r.reportNo}_billing.pdf`); }));
-router.get('/reports/:id/billing.xlsx', need('export'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.excel([r.id]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${r.reportNo}_billing.xlsx`); }));
-router.get('/billing-sheets', need('export'), wrap(async (req, res) => res.json(await BS.summary({ state: req.query.state }))));
-router.get('/billing-sheets.xlsx', need('export'), wrap(async (req, res) => {
+router.get('/reports/:id/billing', need('billing'), wrap(async (req, res) => { const r = await scoped(req); res.json(await BS.build(r.id)); }));
+router.get('/reports/:id/billing.pdf', need('billing'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.pdf(r.id), 'application/pdf', `${r.reportNo}_billing.pdf`); }));
+router.get('/reports/:id/billing.xlsx', need('billing'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.excel([r.id]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${r.reportNo}_billing.xlsx`); }));
+router.get('/billing-sheets', need('billing'), wrap(async (req, res) => res.json(await BS.summary({ state: req.query.state }))));
+router.get('/billing-sheets.xlsx', need('billing'), wrap(async (req, res) => {
   const rows = await BS.summary({ state: req.query.state });
   send(res, await BS.excel(rows.map((r) => r.id)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `PTSPL_billing_sheets_${today()}.xlsx`);
 }));

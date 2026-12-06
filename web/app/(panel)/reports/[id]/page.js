@@ -21,7 +21,7 @@ export default function ReportView() {
   const { data: r, reload, error } = useApi('/reports/' + id);
   const { data: master } = useApi('/activities');
   const { data: hist } = useApi('/reports/' + id + '/history');
-  const canBill = ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE'].includes(me && me.role);
+  const canBill = (me && me.role) === 'ADMIN'; // billing is Admin-only (client, 6 Dec)
   const { data: bill } = useApi(canBill ? '/reports/' + id + '/billing' : null, [canBill]);
   const [open, setOpen] = useState(null);
   const [lb, setLb] = useState(null);

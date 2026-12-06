@@ -101,15 +101,17 @@ router.put('/tickets/:id', wrap(async (req, res) => {
 }));
 
 // ---------- Inventory & materials ----------
+// client 6 Dec: inventory, expenses & vendors are Admin-only on the web; engineers keep their own van stock / expenses in the app
+const adminOrEngineer = (req, res, next) => (['ADMIN', 'ENGINEER'].includes(req.user.role) ? next() : res.status(403).json({ error: 'Admin only' }));
 router.get('/materials', wrap(async (req, res) => res.json(await db('materials').orderBy('name'))));
-router.post('/materials', need('ops'), wrap(async (req, res) => {
+router.post('/materials', need('money'), wrap(async (req, res) => {
   const b = pick(req.body || {}, ['name', 'code', 'uom', 'group']);
   if (!b.name || !b.uom) fail(400, 'Material name and UOM required');
   const [row] = await db('materials').insert(b).returning('*');
   res.json(row);
 }));
 
-router.get('/stock', wrap(async (req, res) => {
+router.get('/stock', adminOrEngineer, wrap(async (req, res) => {
   const q = db('stock_txns as s').join('materials as m', 'm.id', 's.materialId').leftJoin('branches as b', 'b.id', 's.branchId').leftJoin('users as u', 'u.id', 's.issuedToId')
     .select('s.*', 'm.name as material', 'm.uom', 'b.solId', 'b.name as branchName', 'u.name as issuedTo').orderBy('s.id', 'desc').limit(1000);
   if (req.user.role === 'ENGINEER') q.where('s.issuedToId', req.user.id);
@@ -118,7 +120,7 @@ router.get('/stock', wrap(async (req, res) => {
 }));
 
 // store balance and engineer "van stock"
-router.get('/stock/balance', wrap(async (req, res) => {
+router.get('/stock/balance', adminOrEngineer, wrap(async (req, res) => {
   const store = await db('stock_txns as s').join('materials as m', 'm.id', 's.materialId').whereNotNull('s.store')
     .groupBy('s.store', 'm.name', 'm.uom').select('s.store', 'm.name as material', 'm.uom')
     .select(db.raw(`sum(case when s.type in ('INWARD','RETURN') then s.qty when s.type='ISSUE' then -s.qty else 0 end) as balance`));
@@ -132,7 +134,7 @@ router.get('/stock/balance', wrap(async (req, res) => {
   res.json({ store: store.map((r) => ({ ...r, balance: Number(r.balance) })), van: van.map((r) => ({ ...r, balance: Number(r.balance) })) });
 }));
 
-router.post('/stock', wrap(async (req, res) => {
+router.post('/stock', adminOrEngineer, wrap(async (req, res) => {
   const b = req.body || {};
   if (b.clientId) { const dup = await db('stock_txns').where({ clientId: b.clientId }).first(); if (dup) return res.json(dup); }
   if (!b.materialId || !(Number(b.qty) > 0) || !['INWARD', 'ISSUE', 'USAGE', 'RETURN'].includes(b.type)) fail(400, 'Material, type and quantity > 0 required');
@@ -147,14 +149,14 @@ router.post('/stock', wrap(async (req, res) => {
 }));
 
 // ---------- Expenses & vendors ----------
-router.get('/expenses', wrap(async (req, res) => {
+router.get('/expenses', adminOrEngineer, wrap(async (req, res) => {
   const q = db('expenses as e').leftJoin('branches as b', 'b.id', 'e.branchId').leftJoin('users as u', 'u.id', 'e.userId').leftJoin('vendors as v', 'v.id', 'e.vendorId')
     .select('e.*', 'b.solId', 'b.name as branchName', 'u.name as userName', 'v.name as vendorName').orderBy('e.date', 'desc').limit(1000);
   if (req.user.role === 'ENGINEER') q.where('e.userId', req.user.id);
   res.json(await q);
 }));
 
-router.post('/expenses', wrap(async (req, res) => {
+router.post('/expenses', adminOrEngineer, wrap(async (req, res) => {
   const b = req.body || {};
   if (b.clientId) { const dup = await db('expenses').where({ clientId: b.clientId }).first(); if (dup) return res.json(dup); }
   if (!b.type || !(Number(b.amount) > 0)) fail(400, 'Expense type and amount > 0 required');
@@ -163,7 +165,7 @@ router.post('/expenses', wrap(async (req, res) => {
   res.json(row);
 }));
 
-router.put('/expenses/:id', need('ops'), wrap(async (req, res) => {
+router.put('/expenses/:id', need('money'), wrap(async (req, res) => {
   const before = await db('expenses').where({ id: req.params.id }).first();
   const upd = pick(req.body || {}, ['paymentStatus', 'remark', 'amount', 'billNo', 'vendorId', 'type']);
   const [row] = await db('expenses').where({ id: req.params.id }).update(upd).returning('*');
@@ -171,15 +173,15 @@ router.put('/expenses/:id', need('ops'), wrap(async (req, res) => {
   res.json(row);
 }));
 
-router.get('/vendors', wrap(async (req, res) => res.json(await db('vendors').orderBy('name'))));
-router.post('/vendors', need('ops'), wrap(async (req, res) => {
+router.get('/vendors', need('money'), wrap(async (req, res) => res.json(await db('vendors').orderBy('name'))));
+router.post('/vendors', need('money'), wrap(async (req, res) => {
   const b = pick(req.body || {}, ['name', 'service', 'mobile', 'email', 'gstin', 'address', 'status']);
   if (!b.name) fail(400, 'Vendor name required');
   const [row] = await db('vendors').insert(b).returning('*');
   await audit(req, 'Vendor created', 'vendor', row.id, null, row);
   res.json(row);
 }));
-router.put('/vendors/:id', need('ops'), wrap(async (req, res) => {
+router.put('/vendors/:id', need('money'), wrap(async (req, res) => {
   const [row] = await db('vendors').where({ id: req.params.id }).update(pick(req.body || {}, ['name', 'service', 'mobile', 'email', 'gstin', 'address', 'status'])).returning('*');
   res.json(row);
 }));

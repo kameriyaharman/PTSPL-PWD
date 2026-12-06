@@ -97,7 +97,10 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
   for (const x of fr.exceptions) await call(sup, 'POST', `/exceptions/${x.id}/decide`, { decision: 'ALLOWED', remark: 'Allowed — bill only executed qty, revisit 05 Dec', followUpDate: '2026-12-05' });
   await call(sup, 'POST', `/reports/${rep.id}/approve`, { remark: 'OK' });
 
-  const fin = await login('finance@ptspl.in');
+  // billing is Admin-only (client, 6 Dec) — finance is refused
+  const fin0 = await login('finance@ptspl.in');
+  await assert.rejects(call(fin0, 'POST', '/billing/preview', {}), (e) => e.status === 403);
+  const fin = await login('admin@ptspl.in');
   const pre0 = await call(fin, 'POST', '/billing/preview', {});
   assert.equal(pre0.lines.length, 0, 'unlocked not billable');
 
