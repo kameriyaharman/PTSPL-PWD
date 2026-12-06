@@ -6,7 +6,9 @@ import CsvImport from '@/lib/CsvImport';
 
 
 export default function Billing() {
-  const [tab, setTab] = useState('work');
+  const [tab, setTab] = useState('sheets');
+  const [bsState, setBsState] = useState('');
+  const { data: sheets } = useApi('/billing-sheets' + (bsState ? '?state=' + encodeURIComponent(bsState) : ''), [bsState]);
   const { data: states } = useApi('/states');
   const { data: rates, reload: rr } = useApi('/rates');
   const { data: runs, reload: rruns } = useApi('/billing/runs');
@@ -22,7 +24,25 @@ export default function Billing() {
   return (
     <Page title="Billing (PO / BOQ)" sub="Only verified & locked quantities are billable · verified qty × approved PO rate · no quantity re-entry">
       <A.Msg />
-      <div className="tabs">{[['work', 'Billing worksheet'], ['runs', 'Billing runs'], ['rates', 'PO / BOQ rate master']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="tabs">{[['sheets', 'Report-wise billing sheet'], ['work', 'Billing worksheet'], ['runs', 'Billing runs'], ['rates', 'PO / BOQ rate master']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === 'sheets' && (
+        <>
+          <Card>
+            <div className="row">
+              <F label="State"><select value={bsState} onChange={(e) => setBsState(e.target.value)}><option value="">All</option>{(states || []).map((s) => <option key={s.state}>{s.state}</option>)}</select></F>
+              <span className="sp" />
+              <button className="btn p" onClick={() => download('/billing-sheets.xlsx' + (bsState ? '?state=' + encodeURIComponent(bsState) : ''))}>⬇ All billing sheets (Excel)</button>
+            </div>
+            <div className="muted small">Every submitted report: installed qty × rate + fixed contingency. Provisional until the report is verified & locked.</div>
+          </Card>
+          {sheets && <div className="kpis"><Kpi l="Reports" v={sheets.length} /><Kpi l="Total (before tax)" v={inr(sheets.reduce((a, r) => a + r.total, 0))} c="green" /><Kpi l="Final (verified)" v={inr(sheets.filter((r) => r.final).reduce((a, r) => a + r.total, 0))} /></div>}
+          <Card className="flush">
+            <Table cols={[{ t: 'Report', r: (r) => <a href={'/reports/' + r.id}><b>{r.reportNo}</b></a> }, { t: 'Branch', r: (r) => `${r.branchName} · ${r.solId}` }, { t: 'State', k: 'state' }, { t: 'Submitted', r: (r) => fmtDate(r.submittedAt) },
+              { t: 'Status', r: (r) => (r.final ? 'Final' : 'Provisional') }, { t: 'Amount', r: (r) => <b>{inr(r.total)}</b> },
+              { t: '', r: (r) => <><button className="btn sm" onClick={() => download(`/reports/${r.id}/billing.pdf`)}>PDF</button> <button className="btn sm" onClick={() => download(`/reports/${r.id}/billing.xlsx`)}>Excel</button></> }]} rows={sheets} />
+          </Card>
+        </>
+      )}
       {tab === 'work' && (
         <>
           <Card>

@@ -37,6 +37,7 @@ async function run() {
   await oneTimeReportSerials();
   await oneTimeRenumberSubmitted();
   await oneTimeDropDigitalSignatures();
+  await oneTimeClientRates();
   await db.destroy();
 }
 
@@ -299,3 +300,32 @@ async function oneTimeDropDigitalSignatures() {
   console.log('Data fix ' + key + ': ' + rows.length + ' signature images deleted');
 }
 
+
+/* 6 Dec: client's billing rates (Basic Unit Billing Rate). Older rates are switched off, not deleted. */
+async function oneTimeClientRates() {
+  const key = 'fix:client-rates-2026-12-06';
+  if (await db('settings').where({ key }).first()) return;
+  const PO = 'Equitas PWD';
+  const rows = [
+    ['01', 'Accessible MS/RCC Ramp', 'Sq Ft', 1000],
+    ['02', 'SS-304 Grade Handrails – 50 mm Dia.', 'Rft', 1625],
+    ['15', 'Portable Induction Hearing Loop', 'Unit', 42000],
+    ['03', 'Tactile Guidance Tiles / Strips', 'Sq Ft', 234],
+    ['04', 'Tactile Warning Indicators', 'Sq Ft', 234],
+    ['11', 'Accessibility Braille Signages', 'Set', 1500],
+    ['09', 'Acrylic L-Shape Counter Signage – May I Help You', 'Set', 1500],
+    ['10', 'Acrylic L-Shape Counter Signage – Priority Counter', 'Set', 1500],
+    ['07', 'Vinyl Floor Marking Stickers – Priority Counter', 'Set', 1500],
+    ['08', 'Vinyl Floor Marking Stickers – Teller Counter', 'Set', 1500],
+    ['12', 'SS 304 Grade Braille Signage for Handrails', 'Set', 1200],
+    ['13', 'Acrylic Embossed Braille Signage – Stair Start', 'Set', 1200],
+    ['14', 'Acrylic Embossed Braille Signage – Stair End', 'Set', 1200],
+    ['CONT', 'Contingency & Installation Charges', 'Fixed', 17000],
+  ];
+  await db.transaction(async (trx) => {
+    await trx('rate_master').where({ active: true }).update({ active: false });
+    for (const [code, item, uom, rate] of rows) await trx('rate_master').insert({ boqCode: code === 'CONT' ? 'B-CONT' : 'B-' + code, item, activityCode: code, uom, poNo: PO, rate, effectiveFrom: '2026-11-01', active: true });
+    await trx('settings').insert({ key, value: JSON.stringify({ rates: rows.length }) });
+  });
+  console.log('Data fix ' + key + ': ' + rows.length + ' rates loaded');
+}

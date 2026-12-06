@@ -2,6 +2,7 @@ const router = require('express').Router();
 const archiver = require('archiver');
 const db = require('../db');
 const X = require('../services/exports');
+const BS = require('../services/billingSheet');
 const { wrap, auth, need, fail, canSeeBranch, scopeBranches, audit, today } = require('../lib/core');
 
 router.use(auth);
@@ -30,6 +31,16 @@ async function cached(kind, r, make) {
   if (built.size > 60) built.delete(built.keys().next().value);
   return p;
 }
+
+// report-wise billing sheet: installed qty × Rate Master rate (client, 6 Dec)
+router.get('/reports/:id/billing', need('export'), wrap(async (req, res) => { const r = await scoped(req); res.json(await BS.build(r.id)); }));
+router.get('/reports/:id/billing.pdf', need('export'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.pdf(r.id), 'application/pdf', `${r.reportNo}_billing.pdf`); }));
+router.get('/reports/:id/billing.xlsx', need('export'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.excel([r.id]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${r.reportNo}_billing.xlsx`); }));
+router.get('/billing-sheets', need('export'), wrap(async (req, res) => res.json(await BS.summary({ state: req.query.state }))));
+router.get('/billing-sheets.xlsx', need('export'), wrap(async (req, res) => {
+  const rows = await BS.summary({ state: req.query.state });
+  send(res, await BS.excel(rows.map((r) => r.id)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `PTSPL_billing_sheets_${today()}.xlsx`);
+}));
 router.get('/reports/:id/pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('pdf', r, X.reportPdf), 'application/pdf', `${r.reportNo}.pdf`); }));
 router.get('/reports/:id/utilisation.pdf', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('util', r, X.utilisationPdf), 'application/pdf', `${r.reportNo}_utilisation_signoff.pdf`); }));
 router.get('/reports/:id/ppt', wrap(async (req, res) => { const r = await scoped(req); send(res, await cached('ppt', r, X.reportPpt), 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${r.reportNo}.pptx`); }));

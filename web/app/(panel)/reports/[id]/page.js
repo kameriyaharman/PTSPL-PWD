@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { api, useApi, download, fmtDate, getUser } from '@/lib/api';
+import { api, useApi, download, fmtDate, getUser, inr } from '@/lib/api';
 import { Page, Card, Table, StatusBadge, WorkBadge, Photo, Lightbox, Modal, F, useAsync, Badge } from '@/lib/ui';
 import { allFields, gradientLabel } from '@/lib/engine/activity';
 
@@ -21,6 +21,8 @@ export default function ReportView() {
   const { data: r, reload, error } = useApi('/reports/' + id);
   const { data: master } = useApi('/activities');
   const { data: hist } = useApi('/reports/' + id + '/history');
+  const canBill = ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE'].includes(me && me.role);
+  const { data: bill } = useApi(canBill ? '/reports/' + id + '/billing' : null, [canBill]);
   const [open, setOpen] = useState(null);
   const [lb, setLb] = useState(null);
   const [dl, setDl] = useState(null);
@@ -49,6 +51,7 @@ export default function ReportView() {
         <button className="btn" disabled={!!dl} onClick={() => { setDl('pdf'); A.run(() => download(`/reports/${id}/pdf`)).finally(() => setDl(null)); }}>{dl === 'pdf' ? 'Preparing…' : '⬇ PDF'}</button>
         <button className="btn" disabled={!!dl} onClick={() => { setDl('ppt'); A.run(() => download(`/reports/${id}/ppt`)).finally(() => setDl(null)); }}>{dl === 'ppt' ? 'Preparing…' : '⬇ PPT'}</button>
         <button className="btn" disabled={!!dl} onClick={() => { setDl('utilisation.pdf'); A.run(() => download(`/reports/${id}/utilisation.pdf`)).finally(() => setDl(null)); }}>{dl === 'utilisation.pdf' ? 'Preparing…' : '🖨 Utilisation sheet'}</button>
+        {canBill && <button className="btn" disabled={!!dl} onClick={() => { setDl('billing.pdf'); A.run(() => download(`/reports/${id}/billing.pdf`)).finally(() => setDl(null)); }}>{dl === 'billing.pdf' ? 'Preparing…' : '₹ Billing sheet'}</button>}
       </>}>
       <A.Msg />
       {report.status === 'RETURNED' && <div className="alert">Returned: {report.verifierRemark || report.supervisorRemark}</div>}
@@ -92,6 +95,15 @@ export default function ReportView() {
       )}
 
       <div className="grid g2">
+        {bill && (
+          <Card title={`Billing sheet — ${inr(bill.total)} ${bill.final ? '(final)' : '(provisional until verified)'}`}>
+            <Table cols={[{ t: 'Item', k: 'item' }, { t: 'Area', k: 'area' }, { t: 'UOM', k: 'uom' }, { t: 'Qty', k: 'qty' }, { t: 'Rate', r: (l) => inr(l.rate) }, { t: 'Amount', r: (l) => <b>{inr(l.amount)}</b> }]} rows={bill.lines} />
+            <div className="row" style={{ marginTop: 8 }}><b>Total (excl. taxes): {inr(bill.total)}</b><span className="sp" />
+              <button className="btn sm" onClick={() => download(`/reports/${id}/billing.xlsx`)}>⬇ Excel</button>
+              <button className="btn sm" onClick={() => download(`/reports/${id}/billing.pdf`)}>⬇ PDF</button></div>
+            {bill.missing.length > 0 && <div className="muted small" style={{ marginTop: 6 }}>No rate in Rate Master for: {bill.missing.join(', ')}</div>}
+          </Card>
+        )}
         <Card title="Compliance flags">
           {validation.flags.length === 0 && <div className="muted small">No compliance flags.</div>}
           {validation.flags.map((f, i) => <div key={i} className="row small" style={{ marginBottom: 6 }}><Badge c="amber">⚑ Flag</Badge><b>{f.activityCode} {f.name}</b><span className="muted">{f.workArea === 'ATM' ? 'ATM' : 'Branch'}</span><span>{f.msg}</span></div>)}

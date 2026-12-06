@@ -60,6 +60,18 @@ async function buildWorksheet({ state, from, to }) {
       });
     }
   }
+  // fixed Contingency & Installation charge (Rate Master code CONT) — once per branch
+  const cont = rates.find((x) => x.activityCode === 'CONT');
+  if (cont) {
+    const seen = new Set();
+    for (const l of [...lines]) {
+      if (seen.has(l.branchId)) continue; seen.add(l.branchId);
+      const already = await db('billing_lines').where({ branchId: l.branchId, activityCode: 'CONT' }).first();
+      if (already) continue;
+      lines.push({ reportId: l.reportId, reportNo: l.reportNo, branchId: l.branchId, solId: l.solId, branchName: l.branchName, activityCode: 'CONT', workArea: 'ALL',
+        item: cont.item, uom: cont.uom, qty: 1, rate: cont.rate, amount: round(cont.rate, 2), boqCode: cont.boqCode, poNo: cont.poNo, sourceKey: l.reportNo + '|CONT|ALL' });
+    }
+  }
   const keys = lines.map((l) => l.sourceKey);
   return {
     lines, total: round(lines.reduce((s, l) => s + l.amount, 0), 2), reports: reports.length,
