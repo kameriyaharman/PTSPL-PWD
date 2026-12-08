@@ -23,13 +23,14 @@ export default function BmSubmit() {
   if (!r || !acts) return <Screen title="BM Verification"><Muted>Loading…</Muted></Screen>;
   const can = editable(r);
   const c = consolidate(r, acts.activities, acts.limits);
-  const v = finalValidation(r, acts.activities, acts.limits);
+  const v = finalValidation({ ...r, bm }, acts.activities, acts.limits); // what is typed counts, even before Save Draft
   const sheets = r.photos.filter((p) => p.kind === 'SIGNED_SHEET');
   const pendingWork = c.lines.filter((l) => ['NOT_STARTED', 'WIP'].includes(l.res.status)).length;
 
-  const saveBm = async (extra = {}) => {
+  const saveBm = async (extra = {}, quiet) => {
     await S.patchReport(rid, { bm, ...extra });
     await S.enqueue('UPDATE_REPORT', { localId: rid, body: { bm, siteStatus: extra.siteStatus ?? r.siteStatus, remarks: extra.remarks ?? r.remarks } });
+    if (!quiet) { Alert.alert('Draft saved', 'Saved on the phone. It syncs automatically when online.'); syncNow(); }
   };
   const addSheet = async (gallery) => {
     try {
@@ -50,9 +51,15 @@ export default function BmSubmit() {
     if (!net.isConnected) return Alert.alert('Offline', 'Everything is saved on the phone. Submit needs network — try again when connected.');
     setBusy(true);
     try {
-      await syncNow();
-      const q = await S.queue();
-      const mine = q.filter((x) => x.payload.localId === rid);
+      await saveBm({}, true); // BM details as typed now
+      // send everything of this report first — keep trying for up to ~30 s (a sync may already be running)
+      let mine = [];
+      for (let i = 0; i < 10; i++) {
+        await syncNow();
+        mine = (await S.queue()).filter((x) => x.payload && x.payload.localId === rid);
+        if (!mine.length || mine.some((x) => x.failed)) break;
+        await new Promise((ok) => setTimeout(ok, 3000));
+      }
       if (mine.length) throw new Error(`${mine.length} records still syncing${mine.some((x) => x.failed) ? ' (some failed: ' + mine.find((x) => x.failed).error + ')' : ''}. Wait and retry.`);
       const rep = await S.getReport(rid);
       const out = await api(`/reports/${rep.serverId}/submit`, { method: 'POST' });
@@ -89,7 +96,7 @@ export default function BmSubmit() {
         <Muted style={{ marginTop: 6 }}>Material Utilisation sheet + BM Work Completion & Sign-off, signed & stamped.</Muted>
       </Card>
       <Card title="Overall">
-        <Select label="Site status" value={r.siteStatus} options={SITE} onChange={(x) => saveBm({ siteStatus: x })} />
+        <Select label="Site status" value={r.siteStatus} options={SITE} onChange={(x) => saveBm({ siteStatus: x }, true)} />
         <Field label="Remarks" value={r.remarks} onChange={(x) => S.patchReport(rid, { remarks: x })} multiline editable={can} />
       </Card>
       <Card title="Final validation">
