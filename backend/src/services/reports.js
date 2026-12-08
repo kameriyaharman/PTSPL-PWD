@@ -170,6 +170,7 @@ async function saveActivity(report, branch, code, area, body, user) {
     reason: entry.reason || null, remarks: entry.remarks || null,
     flags: JSON.stringify(r.issues.filter((i) => i.level === 'flag')),
     completedAt: r.status === 'COMPLETED' ? (existing && existing.completedAt) || new Date() : null,
+    editedAt: body.editedAt && !Number.isNaN(new Date(body.editedAt).getTime()) ? new Date(body.editedAt) : (existing && existing.editedAt) || null,
     updatedAt: new Date(),
   };
   let saved;

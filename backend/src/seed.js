@@ -39,7 +39,6 @@ async function run() {
   await oneTimeDropDigitalSignatures();
   await oneTimeClientRates();
   await oneTimeClientRateSets();
-  try { for (const d of await db('settings').whereLike('key', 'device:%')) console.log('DIAGDEV', JSON.stringify(d.value)); } catch (e) { /* ignore */ }
   await db.destroy();
 }
 

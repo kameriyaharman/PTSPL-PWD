@@ -94,6 +94,15 @@ router.put('/reports/:id/activities/:code/:area', wrap(async (req, res) => {
     const s13 = await db('report_activities').where({ reportId: report.id, activityCode: '13', workArea: area }).first();
     body.reason = s13 ? s13.reason : body.reason; body.remarks = s13 ? s13.remarks || '' : '';
   }
+  // 8 Dec: the same engineer login was on several phones — an older phone coming online overwrote newer entries.
+  // Keep the newest edit (by the time it was made on the phone); older or undated edits from the app are ignored.
+  if (req.user.role === 'ENGINEER') {
+    const cur = await db('report_activities').where({ reportId: report.id, activityCode: req.params.code, workArea: area }).first();
+    const t = body.editedAt ? new Date(body.editedAt) : null;
+    if (cur && cur.editedAt && (!t || Number.isNaN(t.getTime()) || t < new Date(cur.editedAt))) {
+      return res.json({ activity: cur, issues: [], stale: true });
+    }
+  }
   const { saved, existing, result } = await R.saveActivity(report, branch, req.params.code, area, body, req.user);
   await db('reports').where({ id: report.id }).update({ updatedAt: new Date() });
   if (existing) {

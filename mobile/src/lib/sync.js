@@ -48,7 +48,12 @@ async function handle(item) {
       const id = needServer();
       const e = rep.activities[p.code + '|' + p.area];
       if (!e) return;
-      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty } });
+      const r = await api(`/reports/${id}/activities/${p.code}/${p.area}`, { method: 'PUT', body: { applicable: e.applicable, status: e.status, values: e.values, reason: e.reason, remarks: e.remarks, actualQty: e.actualQty, editedAt: e.editedAt } });
+      if (r.stale) { // a newer edit (from another phone) is already on the server — take it instead of ours
+        const a = r.activity;
+        await S.patchReport(rep.localId, (cur) => ({ activities: { ...cur.activities, [p.code + '|' + p.area]: { applicable: a.applicable, status: a.status, values: a.values || {}, reason: a.reason || '', remarks: a.remarks || '', actualQty: a.actualQty, flags: a.flags || [], editedAt: a.editedAt } } }));
+        return;
+      }
       await S.patchReport(rep.localId, (cur) => ({ activities: { ...cur.activities, [p.code + '|' + p.area]: { ...cur.activities[p.code + '|' + p.area], flags: r.activity.flags, actualQty: r.activity.actualQty, serverIssues: r.issues } } }));
       return;
     }

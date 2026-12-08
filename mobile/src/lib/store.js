@@ -41,7 +41,7 @@ export async function removeReport(localId) { const all = await listReports(); d
 export function fromServer(full, existing) {
   const acts = {};
   full.activities.forEach((a) => {
-    acts[a.activityCode + '|' + a.workArea] = { applicable: a.applicable, status: a.status, values: a.values || {}, reason: a.reason || '', remarks: a.remarks || '', plannedQty: a.plannedQty, actualQty: a.actualQty, flags: a.flags || [] };
+    acts[a.activityCode + '|' + a.workArea] = { applicable: a.applicable, status: a.status, values: a.values || {}, reason: a.reason || '', remarks: a.remarks || '', plannedQty: a.plannedQty, actualQty: a.actualQty, flags: a.flags || [], editedAt: a.editedAt };
   });
   const serverPhotos = full.photos.map((p) => ({ clientId: 'srv-' + p.id, serverId: p.id, kind: p.kind, code: p.activityCode, area: p.workArea, key: p.photoKey, stage: p.stage, label: p.label, mime: p.mime }));
   const localOnly = existing ? (existing.photos || []).filter((p) => !p.serverId) : [];
