@@ -180,7 +180,7 @@ async function reportPdf(reportId) {
   kv([
     ['Branch', branch.name], ['SOL ID', branch.solId], ['Branch Address', [branch.address, branch.pin].filter(Boolean).join(', ')],
     ['City / District / State', [branch.city, branch.district, branch.state].filter(Boolean).join(' / ')],
-    ['ATM ID(s)', (branch.atmIds || []).join(', ') || 'No ATM'], ['Work Area Reported', { BRANCH: 'Branch', ATM: 'ATM', BOTH: 'Branch + ATM' }[report.workArea] || report.workArea],
+    ['ATM ID(s)', (branch.atmIds || []).join(', ') || (['ATM', 'BOTH'].includes(report.workArea) ? '—' : 'No ATM')], /* 8 Dec: ATM selected without an ID is not "No ATM" */ ['Work Area Reported', { BRANCH: 'Branch', ATM: 'ATM', BOTH: 'Branch + ATM' }[report.workArea] || report.workArea],
     ['Site Supervisor / Engineer', engineer ? `${engineer.name} (${engineer.empId})` : '—'], ['Vendor', report.vendor || 'Premium Tech Solutions Pvt. Ltd.'],
     ['Inspection Date', ist(report.inspectionDate || report.createdAt)], ['Report Status', REPORT_STATUS[report.status] || report.status],
   ]);
@@ -336,7 +336,7 @@ async function utilisationPdf(reportId) {
   const brand = () => { if (fs.existsSync(LOGO)) { try { doc.image(LOGO, 40, 30, { fit: [170, 48] }); } catch (e) { /* ignore */ } } doc.moveTo(40, 84).lineTo(40 + W, 84).lineWidth(1).strokeColor('#1d5fa8').stroke(); doc.x = 40; doc.y = 94; };
   brand();
   doc.font('B').fontSize(12).fillColor(NAVY).text('MATERIAL UTILISATION & ACTUAL MEASUREMENT SHEET', { align: 'center' });
-  doc.font('R').fontSize(9).fillColor('#0f172a').text(`SOL ${branch.solId} · ${branch.name} · ${(branch.atmIds || []).join(', ') || 'No ATM'} · ${report.reportNo} · Rev ${report.revision}`, { align: 'center' });
+  doc.font('R').fontSize(9).fillColor('#0f172a').text(`SOL ${branch.solId} · ${branch.name} · ${{ BRANCH: 'Branch', ATM: 'ATM', BOTH: 'Branch + ATM' }[report.workArea] || report.workArea}${(branch.atmIds || []).length ? ' · ATM ID: ' + branch.atmIds.join(', ') : ''} · ${report.reportNo} · Rev ${report.revision}`, { align: 'center' });
   doc.moveDown(0.8);
   utilTable(doc, table, cons);
   ackBlock(doc, 'I acknowledge the above measurements & completion.');
