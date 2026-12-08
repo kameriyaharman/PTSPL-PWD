@@ -10,9 +10,11 @@ router.post('/auth/login', wrap(async (req, res) => {
   if (!login || !password) fail(400, 'Employee ID / email and password required');
   const user = await db('users').whereRaw('lower(email) = lower(?)', [login]).orWhereRaw('lower("empId") = lower(?)', [login]).first();
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) fail(401, 'Invalid login or password');
-  await db('users').where({ id: user.id }).update({ lastLoginAt: new Date() });
-  await audit({ user }, 'Login', 'user', user.id);
-  res.json({ token: sign(user), user: pick(user, PUBLIC) });
+  const ch = (req.body || {}).client === 'web' ? 'web' : 'app';
+  const sid = require('crypto').randomUUID();
+  await db('users').where({ id: user.id }).update({ lastLoginAt: new Date(), [ch + 'SessionId']: sid }); // any older device of this channel is logged out
+  await audit({ user }, 'Login', 'user', user.id, null, { channel: ch, device: (req.body || {}).deviceId || null });
+  res.json({ token: sign(user, sid, ch), user: pick(user, PUBLIC) });
 }));
 
 router.get('/auth/me', auth, (req, res) => res.json({ user: pick(req.user, PUBLIC) }));

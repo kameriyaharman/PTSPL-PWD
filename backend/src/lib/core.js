@@ -26,8 +26,8 @@ const fail = (status, message, extra) => { throw new HttpError(status, message, 
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-function sign(user) {
-  return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
+function sign(user, sid, ch) {
+  return jwt.sign({ id: user.id, role: user.role, sid, ch }, JWT_SECRET, { expiresIn: '30d' });
 }
 
 async function auth(req, res, next) {
@@ -38,6 +38,11 @@ async function auth(req, res, next) {
     const p = jwt.verify(token, JWT_SECRET);
     const user = await db('users').where({ id: p.id, active: true }).first();
     if (!user) return res.status(401).json({ error: 'User disabled or not found' });
+    // one device per ID: only the latest login of each channel (app / web) stays valid
+    const ch = p.ch === 'web' ? 'web' : 'app';
+    if (!p.sid || user[ch + 'SessionId'] !== p.sid) {
+      return res.status(401).json({ error: 'This ID was logged in on another device — please login again', code: 'SESSION_REPLACED' });
+    }
     delete user.passwordHash;
     req.user = user;
     next();

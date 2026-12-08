@@ -34,6 +34,15 @@ export async function clearSession() {
   await AsyncStorage.removeItem('ptspl_user');
 }
 
+// same ID logged in on another phone → this phone is logged out (its unsynced data stays and syncs after login again)
+let kickedHandler = null;
+export const setKickedHandler = (fn) => { kickedHandler = fn; };
+async function onKicked(msg) {
+  if (!session.token) return;
+  await clearSession();
+  if (kickedHandler) kickedHandler(msg);
+}
+
 export class ApiError extends Error {
   constructor(msg, status, data) { super(msg); this.status = status; this.data = data; }
 }
@@ -51,6 +60,7 @@ export async function api(path, { method = 'GET', body, form, timeout = 30000 } 
     throw new ApiError('No network — saved on phone, will sync', 0);
   } finally { clearTimeout(t); }
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.code === 'SESSION_REPLACED' && session.token && !path.startsWith('/auth/login')) onKicked(j.error);
   if (!r.ok) throw new ApiError(j.error || 'Server error ' + r.status, r.status, j);
   return j;
 }

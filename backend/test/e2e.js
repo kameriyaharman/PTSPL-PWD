@@ -102,7 +102,7 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
   // billing is Admin-only (client, 6 Dec) — finance is refused
   const fin0 = await login('finance@ptspl.in');
   await assert.rejects(call(fin0, 'POST', '/billing/preview', {}), (e) => e.status === 403);
-  const fin = await login('admin@ptspl.in');
+  let fin = await login('admin@ptspl.in');
   const pre0 = await call(fin, 'POST', '/billing/preview', {});
   assert.equal(pre0.lines.length, 0, 'unlocked not billable');
 
@@ -117,7 +117,12 @@ const login = async (l) => (await call(null, 'POST', '/auth/login', { login: l, 
   assert.equal(pre2.lines.length, 0, 'no duplicate billing');
 
   // authorised revision: studs installed later → only delta billed
+  // one device per ID: a second login logs the first one out
   const admin = await login('admin@ptspl.in');
+  await assert.rejects(call(fin, 'GET', '/auth/me'), (e) => e.status === 401 && e.body && e.body.code === 'SESSION_REPLACED');
+  const admin2 = await call(null, 'POST', '/auth/login', { login: 'admin@ptspl.in', password: 'Admin@123', client: 'web' });
+  await call(admin, 'GET', '/auth/me'); // web login does not log out the app login
+  void admin2; fin = admin;
   const r1 = await call(sup, 'POST', `/reports/${rep.id}/revise`, { reason: 'Exception closed — studs installed' });
   console.log('revision', r1.reportNo, r1.status);
   for (const k of ['p1','p2','p3','p4']) await up('04', 'BRANCH', k, 'POST', r1.id);

@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
+import { Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { loadSession } from '../lib/api';
+import { loadSession, setKickedHandler } from '../lib/api';
 import { startAutoSync, syncNow } from '../lib/sync';
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    setKickedHandler((msg) => {
+      router.replace('/login');
+      Alert.alert('Logged out', (msg || 'This ID was logged in on another device.') + '\nData saved on this phone is kept and syncs when you login again.');
+    });
     (async () => {
       const s = await loadSession();
       setReady(true);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, KeyboardAvoidingView, Platform, Pressable, Image } from 'react-native';
 import { router } from 'expo-router';
+import * as Application from 'expo-application';
 import { api, saveSession, setServer as saveServer, getSession, DEFAULT_SERVER } from '../lib/api';
 import { startAutoSync, syncNow } from '../lib/sync';
 import { Field, Btn, C, Muted } from '../lib/ui';
@@ -16,7 +17,7 @@ export default function Login() {
     setBusy(true); setErr('');
     try {
       await saveServer(server.trim());
-      const r = await api('/auth/login', { method: 'POST', body: { login: login.trim(), password } });
+      const r = await api('/auth/login', { method: 'POST', body: { login: login.trim(), password, client: 'app', deviceId: Application.getAndroidId ? Application.getAndroidId() : null } });
       await saveSession(r.token, r.user, server.trim());
       startAutoSync(); syncNow();
       router.replace('/');

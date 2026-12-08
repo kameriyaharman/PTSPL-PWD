@@ -10,7 +10,7 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
-      const r = await api('/auth/login', { method: 'POST', body: { login, password } });
+      const r = await api('/auth/login', { method: 'POST', body: { login, password, client: 'web' } });
       if (r.user.role === 'ENGINEER') { setErr('Engineers use the PTSPL Android app. Web panel is for Admin, Supervisor, Central Team and Finance.'); return; }
       setSession(r.token, r.user);
       window.location.href = '/';
