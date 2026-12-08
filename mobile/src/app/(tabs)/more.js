@@ -46,6 +46,7 @@ export default function More() {
         <Muted>Server: {getSession().server}</Muted>
         <Muted>App {Application.nativeApplicationVersion || ''}</Muted>
       </Card>
+      <Item icon="🔑" t="Change password" s="Set a new password for your login" to="/tools/password" />
       <Btn kind="red" title="Logout" onPress={logout} />
     </Screen>
   );

@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getUser, getToken, logout, ROLE_LABEL } from '@/lib/api';
+import { api, getUser, getToken, logout, ROLE_LABEL } from '@/lib/api';
+import { Modal, F } from '@/lib/ui';
 
 // Sidebar groups mirror the design (page 14). `roles` limits visibility; the server enforces permissions anyway.
 const NAV = [
@@ -25,7 +26,8 @@ const NAV = [
 export default function PanelLayout({ children }) {
   const path = usePathname();
   const [user, setUser] = useState(null);
-  const [menu, setMenu] = useState(false); // phone: side menu folds behind a button
+  const [menu, setMenu] = useState(false);
+  const [pw, setPw] = useState(false); // phone: side menu folds behind a button
   useEffect(() => { setMenu(false); }, [path]);
   useEffect(() => {
     if (!getToken()) { window.location.href = '/login'; return; }
@@ -56,10 +58,38 @@ export default function PanelLayout({ children }) {
       <main className="main">
         <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 6 }}>
           <div className="who">👤 {user.name} · {ROLE_LABEL[user.role]}{user.state ? ' · ' + user.state : ''}</div>
+          <button className="btn sm" onClick={() => setPw(true)}>🔑 Change password</button>
           <button className="btn sm" onClick={logout}>Logout</button>
         </div>
         {children}
+        {pw && <PasswordModal onClose={() => setPw(false)} />}
       </main>
     </div>
+  );
+}
+
+/** Any logged-in user changes their own password. */
+function PasswordModal({ onClose }) {
+  const [v, setV] = useState({ current: '', next: '', confirm: '' });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ok = v.current && v.next.length >= 8 && v.next === v.confirm;
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try { await api('/auth/change-password', { method: 'POST', body: { current: v.current, next: v.next } }); setMsg({ ok: true, t: 'Password changed. Use the new password next time you login.' }); }
+    catch (e) { setMsg({ ok: false, t: e.message }); } finally { setBusy(false); }
+  };
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  return (
+    <Modal title="Change password" onClose={onClose}>
+      {msg && <div className={'alert' + (msg.ok ? ' ok' : '')}>{msg.t}</div>}
+      <div>
+        <F label="Current password"><input type="password" value={v.current} onChange={set('current')} autoComplete="current-password" /></F>
+        <F label="New password (min 8 characters)"><input type="password" value={v.next} onChange={set('next')} autoComplete="new-password" /></F>
+        <F label="Confirm new password"><input type="password" value={v.confirm} onChange={set('confirm')} autoComplete="new-password" /></F>
+      </div>
+      {v.confirm && v.next !== v.confirm && <div className="muted small">New passwords do not match.</div>}
+      <div className="row" style={{ marginTop: 12 }}><span className="sp" /><button className="btn" onClick={onClose}>Close</button><button className="btn p" disabled={!ok || busy} onClick={save}>{busy ? 'Saving…' : 'Change password'}</button></div>
+    </Modal>
   );
 }

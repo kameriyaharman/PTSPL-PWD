@@ -76,7 +76,11 @@ router.put('/users/:id', auth, need('users'), wrap(async (req, res) => {
   if (!before) fail(404, 'User not found');
   const b = req.body || {};
   const upd = { ...pick(b, ['empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active']), updatedAt: new Date() };
-  if (b.password) upd.passwordHash = await bcrypt.hash(b.password, 10);
+  if (b.password) {
+    if (String(b.password).length < 6) fail(400, 'Password must be at least 6 characters');
+    upd.passwordHash = await bcrypt.hash(b.password, 10);
+    if (String(before.id) !== String(req.user.id)) { upd.appSessionId = null; upd.webSessionId = null; } // user logs in again with the new password
+  }
   const [after] = await db('users').where({ id: before.id }).update(upd).returning(PUBLIC);
   const [x, y] = diff(before, after);
   await audit(req, before.role !== after.role ? 'Role change' : 'User updated', 'user', after.id, x, y);
@@ -85,7 +89,7 @@ router.put('/users/:id', auth, need('users'), wrap(async (req, res) => {
 
 router.post('/users/:id/reset-password', auth, need('users'), wrap(async (req, res) => {
   const password = Math.random().toString(36).slice(2, 10) + 'A1';
-  await db('users').where({ id: req.params.id }).update({ passwordHash: await bcrypt.hash(password, 10) });
+  await db('users').where({ id: req.params.id }).update({ passwordHash: await bcrypt.hash(password, 10), ...(String(req.params.id) !== String(req.user.id) ? { appSessionId: null, webSessionId: null } : {}) });
   await audit(req, 'Password reset', 'user', req.params.id);
   res.json({ tempPassword: password });
 }));
