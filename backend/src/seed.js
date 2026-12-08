@@ -39,6 +39,7 @@ async function run() {
   await oneTimeDropDigitalSignatures();
   await oneTimeClientRates();
   await oneTimeClientRateSets();
+  await oneTimeHarmanAdmin();
   await db.destroy();
 }
 
@@ -360,3 +361,13 @@ async function oneTimeClientRateSets() {
   console.log('Data fix ' + key + ': ' + rows.length + ' set rates loaded');
 }
 
+
+/* 8 Dec: separate Admin login for Harman (so it never logs out the client's admin — one device per ID) */
+async function oneTimeHarmanAdmin() {
+  const key = 'fix:harman-admin-2026-12-08';
+  if (await db('settings').where({ key }).first()) return;
+  const exists = await db('users').whereRaw('lower(email) = ?', ['harman.admin@ptspl.in']).orWhere({ empId: 'ADM-HARMAN' }).first();
+  if (!exists) await db('users').insert({ empId: 'ADM-HARMAN', name: 'Harman (Admin)', email: 'harman.admin@ptspl.in', role: 'ADMIN', passwordHash: '$2b$10$Zt4GzQtQeiSeTX7LVRDMaeUJv1x8koTiDkNk7uRimVtNsK02AEZKe' });
+  await db('settings').insert({ key, value: JSON.stringify({ created: !exists }) });
+  console.log('Data fix ' + key + ': ' + (exists ? 'already there' : 'admin user ADM-HARMAN created'));
+}
