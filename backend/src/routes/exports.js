@@ -3,7 +3,7 @@ const archiver = require('archiver');
 const db = require('../db');
 const X = require('../services/exports');
 const BS = require('../services/billingSheet');
-const { wrap, auth, need, fail, canSeeBranch, scopeBranches, audit, today } = require('../lib/core');
+const { wrap, auth, need, fail, canSeeBranch, scopeBranches, audit, today, pick } = require('../lib/core');
 
 router.use(auth);
 
@@ -36,6 +36,13 @@ async function cached(kind, r, make) {
 router.get('/reports/:id/billing', need('billing'), wrap(async (req, res) => { const r = await scoped(req); res.json(await BS.build(r.id)); }));
 router.get('/reports/:id/billing.pdf', need('billing'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.pdf(r.id), 'application/pdf', `${r.reportNo}_billing.pdf`); }));
 router.get('/reports/:id/billing.xlsx', need('billing'), wrap(async (req, res) => { const r = await scoped(req); send(res, await BS.excel([r.id]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${r.reportNo}_billing.xlsx`); }));
+router.put('/reports/:id/billing-info', need('billing'), wrap(async (req, res) => {
+  const r = await scoped(req); const b = req.body || {};
+  const upd = { poNo: (b.poNo || '').trim() || null, poDate: b.poDate || null, billTo: (b.billTo || '').trim() || null, shipTo: (b.shipTo || '').trim() || null };
+  await db('reports').where({ id: r.id }).update(upd);
+  await audit(req, 'Billing details updated', 'report', r.reportNo, pick(r, ['poNo', 'poDate', 'billTo', 'shipTo']), upd);
+  res.json(await BS.build(r.id));
+}));
 router.get('/billing-sheets', need('billing'), wrap(async (req, res) => res.json(await BS.summary({ state: req.query.state }))));
 router.get('/billing-sheets.xlsx', need('billing'), wrap(async (req, res) => {
   const rows = await BS.summary({ state: req.query.state });

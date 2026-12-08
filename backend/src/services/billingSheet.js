@@ -71,8 +71,11 @@ async function build(reportId) {
   if (cont && lines.length) lines.push({ code: 'CONT', item: cont.item || 'Contingency & Installation Charges', area: '—', uom: cont.uom || 'Fixed', qty: 1, rate: Number(cont.rate), amount: Number(cont.rate), boqCode: cont.boqCode, poNo: cont.poNo });
   const total = round(lines.reduce((s, x) => s + x.amount, 0), 2);
   const final = ['VERIFIED_LOCKED', 'BILLED'].includes(report.status);
+  const shipDefault = [branch.name ? `${branch.client || 'Equitas Small Finance Bank'} — ${branch.name} (SOL ${branch.solId})` : '', branch.address, [branch.city, branch.state, branch.pin].filter(Boolean).join(', ')].filter(Boolean).join('\n');
+  const billing = { poNo: report.poNo || '', poDate: report.poDate || null, billTo: report.billTo || '', shipTo: report.shipTo || '', shipDefault };
   return { report: { id: report.id, reportNo: report.reportNo, status: report.status, revision: report.revision, submittedAt: report.submittedAt, verifiedAt: report.verifiedAt },
-    branch: { solId: branch.solId, name: branch.name, city: branch.city, state: branch.state, atmIds: branch.atmIds || [] }, lines, total, missing, final };
+    branch: { solId: branch.solId, name: branch.name, city: branch.city, state: branch.state, atmIds: branch.atmIds || [] }, lines, total, missing, final, billing,
+    signedSheets: (full.photos || []).filter((p) => p.kind === 'SIGNED_SHEET') };
 }
 
 async function pdf(reportId) {
@@ -90,6 +93,18 @@ async function pdf(reportId) {
   doc.font('B').fontSize(13).fillColor(NAVY).text('BILLING SHEET — QUANTITY × RATE', { align: 'center' });
   doc.font('R').fontSize(9).fillColor('#0f172a').text(`${s.report.reportNo} · Rev ${s.report.revision} · SOL ${s.branch.solId} · ${s.branch.name}${s.branch.city ? ', ' + s.branch.city : ''}`, { align: 'center' });
   doc.fontSize(8.5).fillColor(s.final ? '#15803d' : '#b45309').text(s.final ? `Final — verified & locked ${ist(s.report.verifiedAt)}` : `Provisional — report ${s.report.status.toLowerCase().replace('_', ' ')}; final after central verification`, { align: 'center' });
+  // PO and parties (client, 8 Dec)
+  doc.moveDown(0.6);
+  {
+    const b = s.billing; const half = (W - 12) / 2;
+    doc.font('B').fontSize(9).fillColor('#0f172a').text(`PO No: ${b.poNo || '—'}          PO Date: ${b.poDate ? ist(b.poDate) : '—'}`, 40, doc.y, { width: W });
+    const top = doc.y + 4;
+    const party = (x, title, body) => { doc.font('B').fontSize(8.5).fillColor(NAVY).text(title, x + 6, top + 5, { width: half - 12 }); doc.font('R').fontSize(8.5).fillColor('#0f172a').text(body || '—', x + 6, doc.y + 2, { width: half - 12 }); return doc.y; };
+    const bottom = Math.max(party(40, 'Bill To', b.billTo), party(40 + half + 12, 'Ship To', b.shipTo || b.shipDefault)) + 6;
+    doc.rect(40, top, half, bottom - top).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+    doc.rect(40 + half + 12, top, half, bottom - top).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+    doc.x = 40; doc.y = bottom;
+  }
   doc.moveDown(0.8);
   const cols = [{ t: '#', w: 0.05 }, { t: 'Item description', w: 0.37 }, { t: 'Area', w: 0.09 }, { t: 'UOM', w: 0.09 }, { t: 'Qty', w: 0.09, r: 1 }, { t: 'Rate', w: 0.14, r: 1 }, { t: 'Amount', w: 0.17, r: 1 }];
   const widths = cols.map((c) => c.w * W);
@@ -111,25 +126,43 @@ async function pdf(reportId) {
   doc.moveDown(0.6).font('R').fontSize(8).fillColor('#64748b');
   if (s.missing.length) doc.fillColor('#b91c1c').text('No rate in Rate Master for: ' + s.missing.join(', ') + ' — add the rate to bill these.').fillColor('#64748b');
   doc.text('Quantities are the installed quantities recorded in the site report. Rates as per Rate Master (PO). GST / taxes extra as applicable.');
+  // client 8 Dec: the signed & stamped sheets from the branch go with the billing sheet
+  const X = require('./exports');
+  const imgs = s.signedSheets.filter((p) => String(p.mime || '').startsWith('image/'));
+  for (const p of imgs) {
+    const buf = await X.thumb(p, 1400);
+    if (!buf) continue;
+    doc.addPage(); doc.font('B').fontSize(11).fillColor(NAVY).text(`Annexure — ${p.label || 'Signed & stamped sheet'}`, 40, 36, { width: W });
+    doc.image(buf, 40, doc.y + 6, { fit: [W, doc.page.height - doc.y - 60], align: 'center' });
+  }
   doc.end(); await done;
-  return Buffer.concat(chunks);
+  let out = Buffer.concat(chunks);
+  const pdfs = s.signedSheets.filter((p) => p.mime === 'application/pdf' && fs.existsSync(X.fileOf(p)));
+  if (pdfs.length) {
+    const { PDFDocument: PdfLib } = require('pdf-lib');
+    const base = await PdfLib.load(out);
+    for (const p of pdfs) { try { const src = await PdfLib.load(fs.readFileSync(X.fileOf(p))); (await base.copyPages(src, src.getPageIndices())).forEach((pg) => base.addPage(pg)); } catch (e) { /* unreadable */ } }
+    out = Buffer.from(await base.save());
+  }
+  return out;
 }
 
 async function excel(reportIds) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Billing');
-  ws.columns = [{ width: 16 }, { width: 8 }, { width: 22 }, { width: 44 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 12 }, { width: 14 }, { width: 13 }];
+  ws.columns = [{ width: 16 }, { width: 8 }, { width: 22 }, { width: 44 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 12 }, { width: 14 }, { width: 13 }, { width: 16 }, { width: 12 }, { width: 36 }, { width: 36 }];
   ws.addRow(['PREMIUM TECH SOLUTIONS PVT. LTD. — Billing sheet (quantity × rate)']).font = { bold: true, size: 13 };
   ws.addRow([]);
-  const head = ws.addRow(['Report No', 'SOL', 'Branch', 'Item description', 'Area', 'UOM', 'Qty', 'Rate (₹)', 'Amount (₹)', 'Status']);
+  const head = ws.addRow(['Report No', 'SOL', 'Branch', 'Item description', 'Area', 'UOM', 'Qty', 'Rate (₹)', 'Amount (₹)', 'Status', 'PO No', 'PO Date', 'Bill To', 'Ship To']);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   head.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F2A4A' } }; });
   let grand = 0;
   for (const id of reportIds) {
     const s = await build(id);
     const status = s.final ? 'Final' : 'Provisional';
-    s.lines.forEach((l) => ws.addRow([s.report.reportNo, s.branch.solId, s.branch.name, l.item, l.area, l.uom, l.qty, l.rate, l.amount, status]));
-    const t = ws.addRow([s.report.reportNo, s.branch.solId, s.branch.name, 'Report total', '', '', '', '', s.total, status]);
+    const po = [s.billing.poNo, s.billing.poDate ? ist(s.billing.poDate) : '', s.billing.billTo, s.billing.shipTo || s.billing.shipDefault];
+    s.lines.forEach((l) => ws.addRow([s.report.reportNo, s.branch.solId, s.branch.name, l.item, l.area, l.uom, l.qty, l.rate, l.amount, status, ...po]));
+    const t = ws.addRow([s.report.reportNo, s.branch.solId, s.branch.name, 'Report total', '', '', '', '', s.total, status, ...po]);
     t.font = { bold: true }; t.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } }; });
     grand += s.total;
   }
@@ -144,7 +177,7 @@ async function summary({ state } = {}) {
     .select('r.id', 'r.reportNo', 'r.status', 'r.submittedAt', 'b.solId', 'b.name as branchName', 'b.state').orderBy('r.submittedAt', 'desc');
   if (state) q.where('b.state', state);
   const out = [];
-  for (const r of await q) { const s = await build(r.id); out.push({ ...r, total: s.total, items: s.lines.length, missing: s.missing, final: s.final }); }
+  for (const r of await q) { const s = await build(r.id); out.push({ ...r, total: s.total, items: s.lines.length, missing: s.missing, final: s.final, poNo: s.billing.poNo, poDate: s.billing.poDate }); }
   return out;
 }
 

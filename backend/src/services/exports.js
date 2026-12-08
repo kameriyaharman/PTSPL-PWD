@@ -431,4 +431,4 @@ async function misExcel(dash) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { reportPdf, utilisationPdf, reportPpt, reportsExcel, misExcel };
+module.exports = { reportPdf, utilisationPdf, reportPpt, reportsExcel, misExcel, thumb, fileOf };

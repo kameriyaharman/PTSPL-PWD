@@ -38,7 +38,7 @@ export default function Billing() {
           {sheets && <div className="kpis"><Kpi l="Reports" v={sheets.length} /><Kpi l="Total (before tax)" v={inr(sheets.reduce((a, r) => a + r.total, 0))} c="green" /><Kpi l="Final (verified)" v={inr(sheets.filter((r) => r.final).reduce((a, r) => a + r.total, 0))} /></div>}
           <Card className="flush">
             <Table cols={[{ t: 'Report', r: (r) => <a href={'/reports/' + r.id}><b>{r.reportNo}</b></a> }, { t: 'Branch', r: (r) => `${r.branchName} · ${r.solId}` }, { t: 'State', k: 'state' }, { t: 'Submitted', r: (r) => fmtDate(r.submittedAt) },
-              { t: 'Status', r: (r) => (r.final ? 'Final' : 'Provisional') }, { t: 'Amount', r: (r) => <b>{inr(r.total)}</b> },
+              { t: 'Status', r: (r) => (r.final ? 'Final' : 'Provisional') }, { t: 'PO', r: (r) => (r.poNo ? `${r.poNo}${r.poDate ? ' · ' + fmtDate(r.poDate) : ''}` : <a href={'/reports/' + r.id} className="muted small">add PO →</a>) }, { t: 'Amount', r: (r) => <b>{inr(r.total)}</b> },
               { t: '', r: (r) => <><button className="btn sm" onClick={() => download(`/reports/${r.id}/billing.pdf`)}>PDF</button> <button className="btn sm" onClick={() => download(`/reports/${r.id}/billing.xlsx`)}>Excel</button></> }]} rows={sheets} />
           </Card>
         </>

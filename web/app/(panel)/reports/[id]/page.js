@@ -102,6 +102,7 @@ export default function ReportView() {
               <button className="btn sm" onClick={() => download(`/reports/${id}/billing.xlsx`)}>⬇ Excel</button>
               <button className="btn sm" onClick={() => download(`/reports/${id}/billing.pdf`)}>⬇ PDF</button></div>
             {bill.missing.length > 0 && <div className="muted small" style={{ marginTop: 6 }}>No rate in Rate Master for: {bill.missing.join(', ')}</div>}
+            <BillingInfo id={id} b={bill.billing} onSaved={() => A.setMsg({ ok: true, t: 'Billing details saved — they print on the billing sheet' })} />
           </Card>
         )}
         <Card title="Compliance flags">
@@ -211,5 +212,26 @@ function ExceptionModal({ x, name, onClose, onDone }) {
       <div className="small muted">Allowed → executed qty for this item stays 0 in billing until revision; follow-up visit is auto-scheduled.</div>
       <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn p" disabled={!remark || A.busy} onClick={() => A.run(async () => { await api(`/exceptions/${x.id}/decide`, { method: 'POST', body: { decision, remark, followUpDate: followUpDate || null } }); await onDone(); })}>Save decision</button></div>
     </Modal>
+  );
+}
+
+/** PO number / date and Bill-to / Ship-to for this report — printed on its billing sheet (Admin, 8 Dec) */
+function BillingInfo({ id, b, onSaved }) {
+  const [v, setV] = useState({ poNo: b.poNo || '', poDate: b.poDate ? String(b.poDate).slice(0, 10) : '', billTo: b.billTo || '', shipTo: b.shipTo || '' });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const save = async () => { setBusy(true); setErr(null); try { await api(`/reports/${id}/billing-info`, { method: 'PUT', body: v }); onSaved && onSaved(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  return (
+    <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <b className="small">PO & billing details</b>
+      {err && <div className="alert">{err}</div>}
+      <div className="grid g2" style={{ marginTop: 6 }}>
+        <F label="PO number"><input value={v.poNo} onChange={set('poNo')} placeholder="e.g. PO-EQ-2026-114" /></F>
+        <F label="PO date"><input type="date" value={v.poDate} onChange={set('poDate')} /></F>
+        <F label="Bill to"><textarea rows={3} value={v.billTo} onChange={set('billTo')} placeholder="Company name, address, GSTIN" /></F>
+        <F label="Ship to"><textarea rows={3} value={v.shipTo} onChange={set('shipTo')} placeholder={b.shipDefault || 'Branch address'} /></F>
+      </div>
+      <div className="row"><span className="muted small">Ship to blank = branch address.</span><span className="sp" /><button className="btn p sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save billing details'}</button></div>
+    </div>
   );
 }
