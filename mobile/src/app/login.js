@@ -19,7 +19,7 @@ export default function Login() {
       await saveServer(server.trim());
       const r = await api('/auth/login', { method: 'POST', body: { login: login.trim(), password, client: 'app', deviceId: Application.getAndroidId ? Application.getAndroidId() : null } });
       await saveSession(r.token, r.user, server.trim());
-      startAutoSync(); syncNow();
+      startAutoSync(); syncNow({ full: true });
       router.replace('/');
     } catch (e) { setErr(e.status === 0 ? 'Cannot reach server — check internet (first login needs network)' : e.message); } finally { setBusy(false); }
   };

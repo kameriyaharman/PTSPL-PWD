@@ -48,7 +48,7 @@ export function fromServer(full, existing) {
   const bm = full.report.bm || {};
   return {
     localId: existing ? existing.localId : uid(), serverId: full.report.id, branchId: full.branch.id, branch: full.branch,
-    workArea: full.report.workArea, status: full.report.status, reportNo: full.report.reportNo, revision: full.report.revision,
+    workArea: full.report.workArea, status: full.report.status, reportNo: full.report.reportNo, revision: full.report.revision, serverUpdatedAt: full.report.updatedAt,
     supervisorRemark: full.report.supervisorRemark, verifierRemark: full.report.verifierRemark,
     activities: existing && existing.status === full.report.status && existing.dirty ? { ...acts, ...existing.activities } : acts,
     bm, bmSignedAt: full.report.bmSignedAt, siteStatus: full.report.siteStatus || '', remarks: full.report.remarks || '',

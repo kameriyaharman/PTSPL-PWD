@@ -18,7 +18,7 @@ export default function Sites() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { setBranches((await S.cacheGet('branches')) || []); setLocals(await S.listReports()); }, []);
   useFocusEffect(useCallback(() => { load(); return S.subscribe(load); }, [load]));
-  const refresh = async () => { setRefreshing(true); await syncNow(); await load(); setRefreshing(false); };
+  const refresh = async () => { setRefreshing(true); await syncNow({ full: true }); await load(); setRefreshing(false); };
   const statusOf = (b) => { const l = Object.values(locals).find((r) => r.branchId === b.id && r.status !== 'SUPERSEDED'); return (l && l.status) || b.reportStatus || null; };
   const rows = branches.filter((b) => !q || `${b.solId} ${b.name} ${b.city}`.toLowerCase().includes(q.toLowerCase()));
   const open = async (b) => {

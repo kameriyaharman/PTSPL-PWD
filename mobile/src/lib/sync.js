@@ -114,7 +114,9 @@ async function handle(item) {
 }
 
 /** Process the queue once. Stops at the first network error; skips items blocked on a parent. */
-export async function syncNow() {
+let lastFull = 0; let wantFull = false;
+export async function syncNow(opts = {}) {
+  if (opts.full) wantFull = true;
   if (running) { again = true; return; }
   const net = await NetInfo.fetch();
   if (!net.isConnected) return;
@@ -148,7 +150,15 @@ export async function syncNow() {
     const now = await S.queue();
     const seen = new Set(q.map((x) => x.id));
     await S.setQueue([...remaining, ...now.filter((x) => !seen.has(x.id))]);
-    if (!offline) { lastSync = new Date(); await refreshCaches(); }
+    if (!offline) {
+      lastSync = new Date();
+      // 8 Dec: sending comes first and is quick; the big download (branch list, masters, every report) only on start,
+      // on "Sync now" / pull-down, or every 10 minutes — otherwise only reports that changed on the server
+      const full = wantFull || Date.now() - lastFull > 10 * 60e3;
+      wantFull = false;
+      await refreshCaches({ full });
+      if (full) lastFull = Date.now();
+    }
     await heartbeat();
   } finally {
     running = false;
@@ -156,13 +166,20 @@ export async function syncNow() {
   }
 }
 
-export async function refreshCaches() {
+export async function refreshCaches({ full = true } = {}) {
   try {
-    const [branches, acts, home] = await Promise.all([api('/branches?withBoq=1'), api('/activities'), api('/me/home').catch(() => null)]);
-    await S.cacheSet('branches', branches);
-    await S.cacheSet('activities', acts);
+    let home = null;
+    if (full) {
+      const [branches, acts, h] = await Promise.all([api('/branches?withBoq=1'), api('/activities'), api('/me/home').catch(() => null)]);
+      await S.cacheSet('branches', branches);
+      await S.cacheSet('activities', acts);
+      home = h;
+      try { await S.cacheSet('materials', await api('/materials')); await S.cacheSet('van', (await api('/stock/balance')).van); } catch (e) { /* ignore */ }
+    } else {
+      home = await api('/me/home').catch(() => null);
+    }
     if (home) await S.cacheSet('home', home);
-    try { await S.cacheSet('materials', await api('/materials')); await S.cacheSet('van', (await api('/stock/balance')).van); } catch (e) { /* ignore */ }
+    const srvAt = {}; ((home && home.open) || []).forEach((o) => { srvAt[o.id] = o.updatedAt; });
     // reports that exist on the server but not (or not linked) on this phone — pull them in so nothing looks "lost"
     if (home && Array.isArray(home.open)) await adoptServerReports(home.open);
     await dedupeLocalReports();
@@ -173,12 +190,14 @@ export async function refreshCaches() {
       if (!r.serverId) continue;
       const q = await S.queue();
       if (q.some((x) => x.payload && x.payload.localId === r.localId)) continue; // local edits pending — don't overwrite
+      // light sync: only reports the server says changed since this phone last pulled them
+      if (!full && (!(r.serverId in srvAt) || (r.serverUpdatedAt && new Date(srvAt[r.serverId]).getTime() === new Date(r.serverUpdatedAt).getTime()))) continue;
       try {
-        const full = await api('/reports/' + r.serverId);
+        const rep = await api('/reports/' + r.serverId);
         const now = await S.getReport(r.localId);
         const q2 = await S.queue();
         if (!now || now.localUpdatedAt !== r.localUpdatedAt || q2.some((x) => x.payload && x.payload.localId === r.localId)) continue; // edited meanwhile
-        await S.saveReport(S.fromServer(full, { ...now, dirty: false }));
+        await S.saveReport(S.fromServer(rep, { ...now, dirty: false }));
       } catch (e) { /* keep local */ }
     }
   } catch (e) { /* offline */ }

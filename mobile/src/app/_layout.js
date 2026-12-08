@@ -17,7 +17,7 @@ export default function RootLayout() {
     (async () => {
       const s = await loadSession();
       setReady(true);
-      if (s.token) { startAutoSync(); syncNow(); }
+      if (s.token) { startAutoSync(); syncNow({ full: true }); }
     })();
   }, []);
   if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f2a4a' }}><ActivityIndicator color="#fff" /></View>;

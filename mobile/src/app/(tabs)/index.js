@@ -23,7 +23,7 @@ function EngineerHome({ user }) {
     setLocals(await S.listReports());
   }, []);
   useFocusEffect(useCallback(() => { load(); return S.subscribe(load); }, [load]));
-  const refresh = async () => { setRefreshing(true); await syncNow(); await load(); setRefreshing(false); };
+  const refresh = async () => { setRefreshing(true); await syncNow({ full: true }); await load(); setRefreshing(false); };
   const ss = syncState();
   const drafts = Object.values(locals).filter((r) => ['DRAFT', 'RETURNED'].includes(r.status || 'DRAFT')).length;
   const today = home?.attendance;

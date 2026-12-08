@@ -88,6 +88,7 @@ router.post('/photos', auth, upload.single('file'), wrap(async (req, res) => {
   if (report && kind === 'BM_SIGN') await db('photos').where({ reportId: report.id, kind }).del();
   const [saved] = await db('photos').insert(row).returning('*');
   if (report && kind === 'BM_SIGN') await db('reports').where({ id: report.id }).update({ bmSignPhotoId: saved.id });
+  if (report) await db('reports').where({ id: report.id }).update({ updatedAt: new Date() }); // phones refresh reports whose updatedAt moved
   if (report) await audit(req, 'Photo uploaded', 'report', report.reportNo, null, { kind, activity: row.activityCode, area: row.workArea, key: row.photoKey });
   res.json(saved);
 }));
@@ -97,6 +98,7 @@ router.delete('/photos/:id', auth, wrap(async (req, res) => {
   if (!p) fail(404, 'Photo not found');
   if (p.reportId) R.assertEditable(await R.adoptReport(await db('reports').where({ id: p.reportId }).first(), req.user), req.user);
   await db('photos').where({ id: p.id }).del();
+  if (p.reportId) await db('reports').where({ id: p.reportId }).update({ updatedAt: new Date() });
   await audit(req, 'Photo deleted', 'photo', p.id, p);
   res.json({ ok: true });
 }));

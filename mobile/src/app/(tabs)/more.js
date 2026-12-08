@@ -37,7 +37,7 @@ export default function More() {
         <Row><Text style={{ flex: 1 }}>Photos pending</Text><Text style={{ fontWeight: '700' }}>{q.filter((x) => x.type === 'UPLOAD_PHOTO').length}</Text></Row>
         <Row><Text style={{ flex: 1 }}>Last sync</Text><Text>{syncState().lastSync ? syncState().lastSync.toLocaleTimeString() : '—'}</Text></Row>
         {failed.map((f) => <Text key={f.id} style={{ color: C.red, fontSize: 12, marginTop: 4 }}>✗ {f.type}: {f.error}</Text>)}
-        <Row style={{ marginTop: 10 }}><Btn small title="⟳ Sync now" onPress={async () => { await syncNow(); load(); }} />{failed.length ? <Btn small kind="ghost" title="Retry failed" onPress={retryFailed} /> : null}</Row>
+        <Row style={{ marginTop: 10 }}><Btn small title="⟳ Sync now" onPress={async () => { await syncNow({ full: true }); load(); }} />{failed.length ? <Btn small kind="ghost" title="Retry failed" onPress={retryFailed} /> : null}</Row>
       </Card>
       <Card title="Profile">
         <Text style={{ fontWeight: '700' }}>{u.name}</Text>
