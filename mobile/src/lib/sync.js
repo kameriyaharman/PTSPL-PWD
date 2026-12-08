@@ -160,13 +160,21 @@ export async function refreshCaches() {
     try { await S.cacheSet('materials', await api('/materials')); await S.cacheSet('van', (await api('/stock/balance')).van); } catch (e) { /* ignore */ }
     // reports that exist on the server but not (or not linked) on this phone — pull them in so nothing looks "lost"
     if (home && Array.isArray(home.open)) await adoptServerReports(home.open);
-    // pull server state of reports that changed status (returned / approved / locked)
+    await dedupeLocalReports();
+    // refresh every report from the server. Only copies with nothing left to send are refreshed, and then the server
+    // is the truth (8 Dec: an old "dirty" copy used to keep its stale Not-Started entries over newer server data).
     const all = await S.listReports();
     for (const r of Object.values(all)) {
       if (!r.serverId) continue;
       const q = await S.queue();
-      if (q.some((x) => x.payload.localId === r.localId)) continue; // local edits pending — don't overwrite
-      try { const full = await api('/reports/' + r.serverId); await S.saveReport(S.fromServer(full, r)); } catch (e) { /* keep local */ }
+      if (q.some((x) => x.payload && x.payload.localId === r.localId)) continue; // local edits pending — don't overwrite
+      try {
+        const full = await api('/reports/' + r.serverId);
+        const now = await S.getReport(r.localId);
+        const q2 = await S.queue();
+        if (!now || now.localUpdatedAt !== r.localUpdatedAt || q2.some((x) => x.payload && x.payload.localId === r.localId)) continue; // edited meanwhile
+        await S.saveReport(S.fromServer(full, { ...now, dirty: false }));
+      } catch (e) { /* keep local */ }
     }
   } catch (e) { /* offline */ }
 }
@@ -204,6 +212,30 @@ async function adoptServerReports(open) {
     if (r.serverId || r.status === 'SUPERSEDED') continue;
     if (!q2.some((x) => x.type === 'CREATE_REPORT' && x.payload.localId === r.localId)) await S.enqueue('CREATE_REPORT', { localId: r.localId });
   }
+}
+
+/** Two phone copies of the same server report → keep one (the one with unsent work, else the newest), move its queue over. */
+async function dedupeLocalReports() {
+  const all = await S.listReports();
+  const q = await S.queue();
+  const groups = {};
+  Object.values(all).forEach((r) => { if (r.serverId) (groups[r.serverId] = groups[r.serverId] || []).push(r); });
+  let changed = false; let queue = q;
+  for (const list of Object.values(groups)) {
+    if (list.length < 2) continue;
+    const pend = (r) => queue.filter((x) => x.payload && x.payload.localId === r.localId).length;
+    list.sort((a, b) => pend(b) - pend(a) || String(b.localUpdatedAt || '').localeCompare(String(a.localUpdatedAt || '')));
+    const keep = list[0];
+    const photos = [...(keep.photos || [])];
+    for (const other of list.slice(1)) {
+      (other.photos || []).forEach((p) => { if (!photos.some((x) => x.clientId === p.clientId)) photos.push(p); });
+      queue = queue.map((x) => (x.payload && x.payload.localId === other.localId ? { ...x, payload: { ...x.payload, localId: keep.localId } } : x));
+      await S.removeReport(other.localId);
+    }
+    await S.saveReport({ ...keep, photos });
+    changed = true;
+  }
+  if (changed) await S.setQueue(queue);
 }
 
 async function heartbeat() {

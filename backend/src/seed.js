@@ -39,7 +39,6 @@ async function run() {
   await oneTimeDropDigitalSignatures();
   await oneTimeClientRates();
   await oneTimeClientRateSets();
-  await diagReports();
   await db.destroy();
 }
 
@@ -361,16 +360,3 @@ async function oneTimeClientRateSets() {
   console.log('Data fix ' + key + ': ' + rows.length + ' set rates loaded');
 }
 
-/* read-only diagnostics in the deploy log (8 Dec: engineer reports data not showing) */
-async function diagReports() {
-  try {
-    const rows = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').leftJoin('users as u', 'u.id', 'r.engineerId')
-      .whereIn('r.status', ['DRAFT', 'RETURNED']).select('r.id', 'r.reportNo', 'r.status', 'r.workArea', 'r.clientId', 'r.createdAt', 'r.updatedAt', 'b.solId', 'b.name', 'u.name as eng', 'r.engineerId');
-    for (const r of rows) {
-      const acts = await db('report_activities').where({ reportId: r.id }).select('activityCode', 'workArea', 'status', 'updatedAt', 'values');
-      const ph = await db('photos').where({ reportId: r.id }).count('* as c').first();
-      console.log('DIAG8 report', JSON.stringify({ id: r.id, no: r.reportNo, st: r.status, wa: r.workArea, sol: r.solId, name: r.name, eng: r.eng, created: r.createdAt, updated: r.updatedAt, photos: ph.c,
-        acts: acts.map((a) => a.activityCode + a.workArea[0] + ':' + a.status + '@' + new Date(a.updatedAt).toISOString().slice(5, 16) + (a.values && Object.keys(typeof a.values === 'string' ? JSON.parse(a.values) : a.values).length ? '' : '(empty)')).join(' ') }));
-    }
-  } catch (e) { console.log('DIAG8 failed', e.message); }
-}

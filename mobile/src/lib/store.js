@@ -26,7 +26,13 @@ export const cacheSet = (k, v) => setJSON('cache:' + k, v);
 // report = { localId, serverId, branchId, branch, workArea, status, reportNo, activities: { 'code|AREA': entry }, bm, bmSignedAt, siteStatus, remarks, photos: [] , exceptions: [] }
 export async function listReports() { return getJSON('reports', {}); }
 export async function getReport(localId) { const all = await listReports(); return all[localId] || null; }
-export async function getReportByBranch(branchId) { const all = await listReports(); return Object.values(all).find((r) => String(r.branchId) === String(branchId) && !['SUPERSEDED'].includes(r.status)) || null; }
+// the phone's working copy for a branch: never a superseded one; the newest server report first, then the most recently edited
+export async function getReportByBranch(branchId) {
+  const all = await listReports();
+  const mine = Object.values(all).filter((r) => String(r.branchId) === String(branchId) && !['SUPERSEDED'].includes(r.status));
+  mine.sort((a, b) => (Number(b.serverId) || 0) - (Number(a.serverId) || 0) || String(b.localUpdatedAt || '').localeCompare(String(a.localUpdatedAt || '')));
+  return mine[0] || null;
+}
 export async function saveReport(r) { const all = await listReports(); all[r.localId] = { ...r, localUpdatedAt: new Date().toISOString() }; await setJSON('reports', all); emit(); return all[r.localId]; }
 export async function patchReport(localId, patch) { const r = await getReport(localId); return saveReport({ ...r, ...(typeof patch === 'function' ? patch(r) : patch) }); }
 export async function removeReport(localId) { const all = await listReports(); delete all[localId]; await setJSON('reports', all); emit(); }

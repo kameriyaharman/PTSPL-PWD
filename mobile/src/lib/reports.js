@@ -5,10 +5,15 @@ import { compute, validate } from '../engine/activity';
 /** Open (or create offline) the working report for a branch. Returns localId. */
 export async function openReport(branch) {
   let local = await S.getReportByBranch(branch.id);
-  if (branch.reportId && (!local || !local.serverId || local.serverId !== branch.reportId)) {
+  if (branch.reportId && (!local || String(local.serverId) !== String(branch.reportId))) {
     try {
       const full = await api('/reports/' + branch.reportId);
-      local = await S.saveReport(S.fromServer(full, local && local.serverId === branch.reportId ? local : null));
+      const q = await S.queue();
+      const pending = local && q.some((x) => x.payload && x.payload.localId === local.localId);
+      // 8 Dec: never start a second copy of the same branch on the phone — reuse this one (a second copy was what
+      // made engineers see "Not Started" again). A copy with unsent edits keeps them; the next sync merges.
+      // a copy with unsent edits is kept as is — the next sync sends them and links / refreshes it
+      if (!(local && pending)) local = await S.saveReport(S.fromServer(full, local ? { ...local, dirty: false } : null));
     } catch (e) { /* offline — fall back to local */ }
   }
   if (local) return local.localId;
