@@ -14,7 +14,7 @@ const NAV = [
   ]],
   ['REPORT WORKFLOW', [
     ['/approvals', '✔', 'Approvals', ['ADMIN', 'SUPERVISOR']], ['/verification', '🔒', 'Verification & Lock', ['ADMIN', 'CENTRAL']],
-    ['/gallery', '🖼', 'Photo Gallery'], ['/exports', '⬇', 'Reports & Export'],
+    ['/gallery', '🖼', 'Photo Gallery'], ['/exports', '⬇', 'Reports & Export'], ['/completed', '📄', 'Completed Reports', ['FINANCE']],
   ]],
   ['FINANCE', [['/billing', '💰', 'Billing (PO / BOQ)', ['ADMIN']], ['/expenses', '🧾', 'Expenses & Vendors', ['ADMIN']]]],
   ['MASTERS', [
@@ -31,7 +31,9 @@ export default function PanelLayout({ children }) {
   useEffect(() => { setMenu(false); }, [path]);
   useEffect(() => {
     if (!getToken()) { window.location.href = '/login'; return; }
-    setUser(getUser());
+    const u = getUser();
+    if (u && u.role === 'FINANCE' && !window.location.pathname.startsWith('/completed')) { window.location.replace('/completed'); return; }
+    setUser(u);
   }, []);
   if (!user) return null;
   const on = (href) => (href === '/' ? path === '/' : path.startsWith(href));
@@ -44,7 +46,8 @@ export default function PanelLayout({ children }) {
         </div>
         <div className="navlist">
         {NAV.map(([g, items]) => {
-          const vis = items.filter((i) => !i[3] || i[3].includes(user.role));
+          // Finance sees only what is explicitly given to it (client, 10 Dec: completed reports only)
+          const vis = items.filter((i) => (user.role === 'FINANCE' ? !!i[3] && i[3].includes('FINANCE') : !i[3] || i[3].includes(user.role)));
           if (!vis.length) return null;
           return (
             <div key={g}>

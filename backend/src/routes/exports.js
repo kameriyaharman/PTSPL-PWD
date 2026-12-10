@@ -10,6 +10,7 @@ router.use(auth);
 async function scoped(req) {
   const r = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').where('r.id', req.params.id).first('r.*', 'b.solId', 'b.name as branchName');
   if (!r || !(await canSeeBranch(req.user, r.branchId))) fail(404, 'Report not found');
+  if (req.user.role === 'FINANCE' && !['VERIFIED_LOCKED', 'BILLED'].includes(r.status)) fail(403, 'Finance can only view completed reports');
   return r;
 }
 const send = (res, buf, type, name) => { res.setHeader('Content-Type', type); res.setHeader('Content-Disposition', `attachment; filename="${name}"`); res.send(Buffer.from(buf)); };

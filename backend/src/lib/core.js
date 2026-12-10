@@ -3,6 +3,7 @@ const db = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 const ROLES = ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE', 'ENGINEER'];
+const COMPLETED = ['VERIFIED_LOCKED', 'BILLED']; // what Finance may see
 
 // Role permission matrix (design page 22) — enforced on the server.
 const PERMS = {
@@ -45,6 +46,13 @@ async function auth(req, res, next) {
     }
     delete user.passwordHash;
     req.user = user;
+    // client 10 Dec: Finance sees only completed (verified & locked / billed) reports — list + PDF / PPT, nothing else
+    if (user.role === 'FINANCE') {
+      const u = String(req.originalUrl || '').split('?')[0].replace(/^\/api/, '');
+      const ok = (req.method === 'GET' && (u === '/auth/me' || u === '/reports' || /^\/reports\/\d+\/(pdf|ppt)$/.test(u)))
+        || (req.method === 'POST' && u === '/auth/change-password');
+      if (!ok) return res.status(403).json({ error: 'Finance can only view completed reports (PDF / PPT)' });
+    }
     next();
   } catch (e) {
     res.status(401).json({ error: 'Session expired — login again' });
@@ -106,4 +114,4 @@ function haversine(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
-module.exports = { normState, whereState, ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };
+module.exports = { COMPLETED, normState, whereState, ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };
