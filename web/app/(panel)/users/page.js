@@ -33,7 +33,7 @@ export default function Users() {
         <Table rows={(data || []).filter((u) => !role || u.role === role)} onRow={setEdit} cols={[
           { t: 'Name', r: (u) => <b>{u.name}</b> }, { t: 'Emp ID', k: 'empId' }, { t: 'Email (login)', k: 'email' }, { t: 'Mobile', k: 'mobile' },
           { t: 'Role', r: (u) => <Badge c={u.role === 'ADMIN' ? 'purple' : u.role === 'ENGINEER' ? 'grey' : 'blue'}>{ROLE_LABEL[u.role]}</Badge> }, { t: 'State', k: 'state' },
-          { t: 'Districts', r: (u) => (u.districts || []).join(', ') }, { t: 'Last login', r: (u) => fmtDate(u.lastLoginAt, 1) }, { t: 'Active', r: (u) => (u.active ? '✓' : <span className="err">disabled</span>) },
+          { t: 'Districts', r: (u) => (u.districts || []).join(', ') }, { t: 'Last login', r: (u) => fmtDate(u.lastLoginAt, 1) }, { t: 'Devices', r: (u) => (u.multiLogin ? <Badge c="blue">Multiple</Badge> : <span className="muted small">One</span>) }, { t: 'Active', r: (u) => (u.active ? '✓' : <span className="err">disabled</span>) },
           { t: 'Password', r: (u) => <button className="btn sm" onClick={(e) => { e.stopPropagation(); resetPw(u); }}>🔑 Reset</button> },
         ]} />
       </Card>
@@ -44,12 +44,12 @@ export default function Users() {
 }
 
 function UserModal({ u, onClose, onSaved }) {
-  const [v, setV, bind] = useForm({ name: '', empId: '', mobile: '', email: '', role: 'ENGINEER', state: '', districts: [], active: true, password: '', ...u });
+  const [v, setV, bind] = useForm({ name: '', empId: '', mobile: '', email: '', role: 'ENGINEER', state: '', districts: [], active: true, password: '', ...u, multiLogin: u.multiLogin !== undefined ? u.multiLogin : (u.role || 'ENGINEER') === 'ADMIN' });
   const [dist, setDist] = useState((u.districts || []).join(', '));
   const [temp, setTemp] = useState(null);
   const A = useAsync();
   const save = () => A.run(async () => {
-    const body = { name: v.name, empId: v.empId, mobile: v.mobile, email: v.email, role: v.role, state: v.state || null, districts: dist.split(',').map((x) => x.trim()).filter(Boolean), active: v.active };
+    const body = { name: v.name, empId: v.empId, mobile: v.mobile, email: v.email, role: v.role, state: v.state || null, districts: dist.split(',').map((x) => x.trim()).filter(Boolean), active: v.active, multiLogin: !!v.multiLogin };
     if (v.password) body.password = v.password;
     const r = await api(u.id ? '/users/' + u.id : '/users', { method: u.id ? 'PUT' : 'POST', body });
     await onSaved();
@@ -66,6 +66,7 @@ function UserModal({ u, onClose, onSaved }) {
         <F label="State"><input {...bind('state')} placeholder="Rajasthan" /></F>
         <F label="Districts (comma)"><input value={dist} onChange={(e) => setDist(e.target.value)} placeholder="Udaipur, Rajsamand" /></F>
         <F label={u.id ? 'New password (optional)' : 'Password (blank = auto)'}><input type="text" {...bind('password')} /></F>
+        <F label="Login on devices"><select value={v.multiLogin ? 'y' : 'n'} onChange={(e) => setV({ ...v, multiLogin: e.target.value === 'y' })}><option value="n">One device at a time (other device logs out)</option><option value="y">Multiple devices together (laptops / phones)</option></select></F>
         {u.id && <F label="Status"><select value={v.active ? 'y' : 'n'} onChange={(e) => setV({ ...v, active: e.target.value === 'y' })}><option value="y">Active</option><option value="n">Disabled</option></select></F>}
       </div>
       <div className="row" style={{ marginTop: 12 }}><span className="sp" />{!temp && <button className="btn p" disabled={A.busy || !v.name || !v.email || !v.empId} onClick={save}>Save user</button>}{temp && <button className="btn" onClick={onClose}>Done</button>}</div>

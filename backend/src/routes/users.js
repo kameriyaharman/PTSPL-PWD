@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { wrap, sign, auth, need, audit, diff, pick, fail, ROLES, today, whereState } = require('../lib/core');
 
-const PUBLIC = ['id', 'empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active', 'lastLoginAt', 'createdAt'];
+const PUBLIC = ['id', 'empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active', 'multiLogin', 'lastLoginAt', 'createdAt'];
 
 router.post('/auth/login', wrap(async (req, res) => {
   const { login, password } = req.body || {};
@@ -11,8 +11,9 @@ router.post('/auth/login', wrap(async (req, res) => {
   const user = await db('users').whereRaw('lower(email) = lower(?)', [login]).orWhereRaw('lower("empId") = lower(?)', [login]).first();
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) fail(401, 'Invalid login or password');
   const ch = (req.body || {}).client === 'web' ? 'web' : 'app';
-  const sid = require('crypto').randomUUID();
-  await db('users').where({ id: user.id }).update({ lastLoginAt: new Date(), [ch + 'SessionId']: sid }); // any older device of this channel is logged out
+  // one device per ID (older device of this channel is logged out) — unless "multiple devices" is allowed for this ID (Admin by default)
+  const sid = (user.multiLogin && user[ch + 'SessionId']) || require('crypto').randomUUID();
+  await db('users').where({ id: user.id }).update({ lastLoginAt: new Date(), [ch + 'SessionId']: sid });
   await audit({ user }, 'Login', 'user', user.id, null, { channel: ch, device: (req.body || {}).deviceId || null });
   res.json({ token: sign(user, sid, ch), user: pick(user, PUBLIC) });
 }));
@@ -64,7 +65,7 @@ router.post('/users', auth, need('users'), wrap(async (req, res) => {
   if (b.role && !ROLES.includes(b.role)) fail(400, 'Invalid role');
   const password = b.password || Math.random().toString(36).slice(2, 10) + 'A1';
   const [u] = await db('users').insert({
-    ...pick(b, ['empId', 'name', 'email', 'mobile', 'role', 'state']),
+    ...pick(b, ['empId', 'name', 'email', 'mobile', 'role', 'state']), multiLogin: b.multiLogin !== undefined ? !!b.multiLogin : b.role === 'ADMIN',
     districts: b.districts || [], passwordHash: await bcrypt.hash(password, 10),
   }).returning(PUBLIC);
   await audit(req, 'User created', 'user', u.id, null, u);
@@ -75,7 +76,7 @@ router.put('/users/:id', auth, need('users'), wrap(async (req, res) => {
   const before = await db('users').where({ id: req.params.id }).first(PUBLIC);
   if (!before) fail(404, 'User not found');
   const b = req.body || {};
-  const upd = { ...pick(b, ['empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active']), updatedAt: new Date() };
+  const upd = { ...pick(b, ['empId', 'name', 'email', 'mobile', 'role', 'state', 'districts', 'active', 'multiLogin']), updatedAt: new Date() };
   if (b.password) {
     if (String(b.password).length < 6) fail(400, 'Password must be at least 6 characters');
     upd.passwordHash = await bcrypt.hash(b.password, 10);

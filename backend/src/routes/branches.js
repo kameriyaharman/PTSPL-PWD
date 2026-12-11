@@ -28,6 +28,7 @@ router.get('/branches', wrap(async (req, res) => {
   if (district) q.where('b.district', district);
   if (engineerId) q.where('b.engineerId', engineerId);
   if (unassigned === '1') q.whereNull('b.engineerId');
+  if (req.query.forEngineer) q.where((w) => w.where('b.engineerId', req.query.forEngineer).orWhereNull('b.engineerId')); // assign screen: this engineer's + free sites
   if (search) q.where((w) => w.whereILike('b.solId', `%${search}%`).orWhereILike('b.name', `%${search}%`).orWhereILike('b.city', `%${search}%`));
   const rows = await q;
   if (req.query.withBoq === '1' && rows.length) {

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { api, useApi, getUser, STATUS } from '@/lib/api';
 import { Table, Modal, F, useAsync } from '@/lib/ui';
 
@@ -52,7 +52,7 @@ export default function AssignModal({ engineers, onClose, preset, mode: mode0 })
 function Assign({ engineers, preset, A, isAdmin }) {
   const [eng, setEng] = useState(preset || '');
   const [district, setDistrict] = useState('');
-  const [transfer, setTransfer] = useState(false);
+  const [show, setShow] = useState('mine'); // mine = this engineer's + unassigned (ticked = assigned) · free = unassigned only · all = incl. other engineers'
   const [sel, setSel] = useState([]);
   const [target, setTarget] = useState('');
   const [po, setPo] = useState(emptyPo());
@@ -61,36 +61,50 @@ function Assign({ engineers, preset, A, isAdmin }) {
   const e = engineers.find((x) => String(x.id) === String(eng));
   const { data: states } = useApi('/states', []);
   const st = stateSel === null ? (e && e.state) || '' : stateSel;
-  const { data: branches } = useApi(e ? `/branches?${st ? 'state=' + encodeURIComponent(st) : ''}${transfer ? '' : '&unassigned=1'}${district ? '&district=' + encodeURIComponent(district) : ''}` : null, [eng, district, transfer, st, n]);
-  const districts = [...new Set((branches || []).map((b) => b.district).filter(Boolean))];
-  const go = () => A.run(async () => {
-    await api('/branches/assign', { method: 'POST', body: { engineerId: Number(eng), branchIds: sel, targetDate: target || null } });
-    if (isAdmin && poFilled(po)) await savePo(sel, po);
-    setSel([]); setPo(emptyPo()); setN(n + 1);
-  }, `Assigned ${sel.length} site(s) to ${e ? e.name : ''}${isAdmin && poFilled(po) ? ' — PO attached' : ''}`);
+  const filt = show === 'mine' ? `&forEngineer=${eng}` : show === 'free' ? '&unassigned=1' : '';
+  const { data: branches } = useApi(e ? `/branches?${st ? 'state=' + encodeURIComponent(st) : ''}${filt}${district ? '&district=' + encodeURIComponent(district) : ''}` : null, [eng, district, show, st, n]);
+  // sites already with this engineer start ticked; untick = withdraw, tick = assign
+  const mineIds = (branches || []).filter((b) => String(b.engineerId) === String(eng)).map((b) => b.id);
+  const key = mineIds.join(',');
+  useEffect(() => { setSel(mineIds); }, [key, eng]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = sel.filter((i) => !mineIds.includes(i));
+  const drop = mineIds.filter((i) => !sel.includes(i));
+  const poOn = isAdmin && poFilled(po);
+  const go = () => {
+    if (drop.length && !window.confirm(`Withdraw ${drop.length} site(s) from ${e.name}? They become unassigned.\n\nWork already synced (drafts, photos) stays saved and moves with the site.`)) return;
+    A.run(async () => {
+      if (add.length) await api('/branches/assign', { method: 'POST', body: { engineerId: Number(eng), branchIds: add, targetDate: target || null } });
+      if (drop.length) await api('/branches/unassign', { method: 'POST', body: { branchIds: drop } });
+      if (poOn) await savePo(add.length ? add : sel, po);
+      setPo(emptyPo()); setN(n + 1);
+    }, [add.length && `${add.length} site(s) assigned to ${e.name}`, drop.length && `${drop.length} withdrawn`, poOn && 'PO attached'].filter(Boolean).join(' · '));
+  };
+  const label = [add.length && `Assign ${add.length}`, drop.length && `Withdraw ${drop.length}`, !add.length && !drop.length && poOn && `Attach PO to ${sel.length}`].filter(Boolean).join(' + ') || 'No changes';
   return (
     <>
       <div className="form">
-        <F label="Assign to engineer"><select value={eng} onChange={(x) => { setEng(x.target.value); setSel([]); setStateSel(null); setDistrict(''); }}><option value="">Select…</option>{engineers.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.state}</option>)}</select></F>
+        <F label="Engineer"><select value={eng} onChange={(x) => { setEng(x.target.value); setStateSel(null); setDistrict(''); }}><option value="">Select…</option>{engineers.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.state}</option>)}</select></F>
         <F label="State"><select value={st} onChange={(x) => { setStateSel(x.target.value); setDistrict(''); }}><option value="">All states</option>{st && !(states || []).some((s) => s.state === st) && <option value={st}>{st}</option>}{(states || []).map((s) => <option key={s.state} value={s.state}>{s.state} ({s.branches})</option>)}</select></F>
-        <F label="District"><select value={district} onChange={(x) => setDistrict(x.target.value)}><option value="">All</option>{districts.map((d) => <option key={d}>{d}</option>)}</select></F>
-        <F label="Show"><select value={transfer ? 'y' : 'n'} onChange={(x) => setTransfer(x.target.value === 'y')}><option value="n">Unassigned sites only</option><option value="y">All sites (incl. other engineers')</option></select></F>
+        <F label="District"><select value={district} onChange={(x) => setDistrict(x.target.value)}><option value="">All</option>{[...new Set((branches || []).map((b) => b.district).filter(Boolean))].map((d) => <option key={d}>{d}</option>)}</select></F>
+        <F label="Show"><select value={show} onChange={(x) => setShow(x.target.value)}><option value="mine">Assigned to this engineer + unassigned</option><option value="free">Unassigned only</option><option value="all">All sites (incl. other engineers')</option></select></F>
         <F label="Target date"><input type="date" value={target} onChange={(x) => setTarget(x.target.value)} /></F>
       </div>
-      <div style={{ maxHeight: 320, overflowY: 'auto', marginTop: 12 }}>
-        <Table rows={e ? branches : []} empty={e ? (transfer ? 'No branches in this state' : 'No unassigned branches here — pick another state or choose "All sites"') : 'Select an engineer'} cols={[
+      {e && branches && <div className="small" style={{ marginTop: 8 }}>☑ ticked = assigned to <b>{e.name}</b> ({mineIds.length} now). Tick to assign, untick to withdraw.</div>}
+      <div style={{ maxHeight: 320, overflowY: 'auto', marginTop: 8 }}>
+        <Table rows={e ? branches : []} empty={e ? 'No sites here — pick another state or "All sites"' : 'Select an engineer'} cols={[
           { t: <Picker rows={e ? branches : []} sel={sel} setSel={setSel} />, r: (b) => <input type="checkbox" checked={sel.includes(b.id)} onChange={(x) => setSel(x.target.checked ? [...sel, b.id] : sel.filter((i) => i !== b.id))} /> },
-          { t: 'Branch', r: (b) => `${b.name} · ${b.solId}` }, { t: 'District', k: 'district' }, { t: 'Vertical', k: 'vertical' }, { t: 'ATM', k: 'atmCount', num: 1 }, { t: 'Current engineer', r: (b) => b.engineerName || '—' },
+          { t: 'Branch', r: (b) => `${b.name} · ${b.solId}` }, { t: 'District', k: 'district' }, { t: 'Vertical', k: 'vertical' }, { t: 'ATM', k: 'atmCount', num: 1 },
+          { t: 'Assigned to', r: (b) => (String(b.engineerId) === String(eng) ? <span className="b green">✓ {e && e.name}</span> : b.engineerName || <span className="muted">unassigned</span>) },
           ...(isAdmin ? [{ t: 'PO', r: (b) => (b.poFile ? <span className="b green">✅ PO uploaded</span> : b.poNo ? <span className="b amber">PO {b.poNo}</span> : <span className="muted small">—</span>) }] : []),
         ]} />
       </div>
       {isAdmin && (
         <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <b className="small">📎 Purchase Order for the selected sites</b> <span className="muted small">— optional; attach now if the client's PO has come. It goes on the billing sheet & Accounts automatically. Engineers don't see it.</span>
+          <b className="small">📎 Purchase Order</b> <span className="muted small">— optional; attach now if the client's PO has come. Goes on the newly assigned sites (or all ticked sites if none are new). It flows to the billing sheet & Accounts; engineers don't see it.</span>
           <PoFields v={po} setV={setPo} />
         </div>
       )}
-      <div className="row" style={{ marginTop: 12 }}><span className="muted small">{sel.length ? `${sel.length} selected` : ''}</span><span className="sp" /><button className="btn p" disabled={!sel.length || !eng || A.busy} onClick={go}>Assign {sel.length} site(s){isAdmin && poFilled(po) ? ' + attach PO' : ''}</button></div>
+      <div className="row" style={{ marginTop: 12 }}><span className="muted small">{e ? `${sel.length} ticked` : ''}</span><span className="sp" /><button className={'btn ' + (drop.length && !add.length ? 'danger' : 'p')} disabled={!eng || A.busy || (!add.length && !drop.length && !poOn)} onClick={go}>{label}</button></div>
     </>
   );
 }
