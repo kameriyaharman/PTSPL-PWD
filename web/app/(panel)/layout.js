@@ -14,7 +14,7 @@ const NAV = [
   ]],
   ['REPORT WORKFLOW', [
     ['/approvals', '✔', 'Approvals', ['ADMIN', 'SUPERVISOR']], ['/verification', '🔒', 'Verification & Lock', ['ADMIN', 'CENTRAL']],
-    ['/gallery', '🖼', 'Photo Gallery'], ['/exports', '⬇', 'Reports & Export'], ['/completed', '📄', 'Completed Reports', ['FINANCE']],
+    ['/gallery', '🖼', 'Photo Gallery'], ['/exports', '⬇', 'Reports & Export'], ['/accounts', '🧾', 'Final Reports & Billing', ['FINANCE', 'ADMIN']], ['/client', '🏦', 'Client Reports View', ['CLIENT', 'ADMIN']],
   ]],
   ['FINANCE', [['/billing', '💰', 'Billing (PO / BOQ)', ['ADMIN']], ['/expenses', '🧾', 'Expenses & Vendors', ['ADMIN']]]],
   ['MASTERS', [
@@ -32,7 +32,8 @@ export default function PanelLayout({ children }) {
   useEffect(() => {
     if (!getToken()) { window.location.href = '/login'; return; }
     const u = getUser();
-    if (u && u.role === 'FINANCE' && !window.location.pathname.startsWith('/completed')) { window.location.replace('/completed'); return; }
+    const home = u && { FINANCE: '/accounts', CLIENT: '/client' }[u.role];
+    if (home && !window.location.pathname.startsWith(home)) { window.location.replace(home); return; }
     setUser(u);
   }, []);
   if (!user) return null;
@@ -46,8 +47,9 @@ export default function PanelLayout({ children }) {
         </div>
         <div className="navlist">
         {NAV.map(([g, items]) => {
-          // Finance sees only what is explicitly given to it (client, 10 Dec: completed reports only)
-          const vis = items.filter((i) => (user.role === 'FINANCE' ? !!i[3] && i[3].includes('FINANCE') : !i[3] || i[3].includes(user.role)));
+          // Accounts / Client see only what is explicitly given to them (client, 11 Dec)
+          const restricted = ['FINANCE', 'CLIENT'].includes(user.role);
+          const vis = items.filter((i) => (restricted ? !!i[3] && i[3].includes(user.role) : !i[3] || i[3].includes(user.role)));
           if (!vis.length) return null;
           return (
             <div key={g}>

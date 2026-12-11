@@ -72,10 +72,12 @@ async function build(reportId) {
   const total = round(lines.reduce((s, x) => s + x.amount, 0), 2);
   const final = ['VERIFIED_LOCKED', 'BILLED'].includes(report.status);
   const shipDefault = [branch.name ? `${branch.client || 'Equitas Small Finance Bank'} — ${branch.name} (SOL ${branch.solId})` : '', branch.address, [branch.city, branch.state, branch.pin].filter(Boolean).join(', ')].filter(Boolean).join('\n');
-  const billing = { poNo: report.poNo || '', poDate: report.poDate || null, billTo: report.billTo || '', shipTo: report.shipTo || '', shipDefault };
+  const billing = { poNo: report.poNo || '', poDate: report.poDate || null, billTo: report.billTo || '', shipTo: report.shipTo || '', shipDefault, poDoc: _poDoc(full) };
   return { report: { id: report.id, reportNo: report.reportNo, status: report.status, revision: report.revision, submittedAt: report.submittedAt, verifiedAt: report.verifiedAt },
     branch: { solId: branch.solId, name: branch.name, city: branch.city, state: branch.state, atmIds: branch.atmIds || [] }, lines, total, missing, final, billing,
     signedSheets: (full.photos || []).filter((p) => p.kind === 'SIGNED_SHEET') };
+}
+function _poDoc(full) { const p = (full.photos || []).filter((x) => x.kind === 'PO_DOC').pop(); return p ? p.label || 'Purchase Order' : null;
 }
 
 async function pdf(reportId) {

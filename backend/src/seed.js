@@ -40,6 +40,7 @@ async function run() {
   await oneTimeClientRates();
   await oneTimeClientRateSets();
   await oneTimeHarmanAdmin();
+  await oneTimeAccountsClientLogins();
   await db.destroy();
 }
 
@@ -370,4 +371,18 @@ async function oneTimeHarmanAdmin() {
   if (!exists) await db('users').insert({ empId: 'ADM-HARMAN', name: 'Harman (Admin)', email: 'harman.admin@ptspl.in', role: 'ADMIN', passwordHash: '$2b$10$Zt4GzQtQeiSeTX7LVRDMaeUJv1x8koTiDkNk7uRimVtNsK02AEZKe' });
   await db('settings').insert({ key, value: JSON.stringify({ created: !exists }) });
   console.log('Data fix ' + key + ': ' + (exists ? 'already there' : 'admin user ADM-HARMAN created'));
+}
+
+/* 11 Dec: separate logins for the Accounts Team and the Client (bank) */
+async function oneTimeAccountsClientLogins() {
+  const key = 'fix:accounts-client-logins-2026-12-11';
+  if (await db('settings').where({ key }).first()) return;
+  const mk = [['ACC001', 'Accounts Team', 'accounts@ptspl.in', 'FINANCE', '$2b$10$7Y7HP3KRL4RaBN3mpwUu9enYsKNoz3vQMIXOVjVh/NTQBUBAjQ1mS'], ['CLIENT001', 'Equitas Client', 'client@ptspl.in', 'CLIENT', '$2b$10$UlNfZg4GSe6kOR5HlTz3g.i9R0BMVQdkrdisR7wVYXoIdGhutfh0q']];
+  const made = [];
+  for (const [empId, name, email, role, passwordHash] of mk) {
+    const ex = await db('users').whereRaw('lower(email) = ?', [email]).orWhere({ empId }).first();
+    if (!ex) { await db('users').insert({ empId, name, email, role, passwordHash }); made.push(empId); }
+  }
+  await db('settings').insert({ key, value: JSON.stringify({ made }) });
+  console.log('Data fix ' + key + ': created ' + (made.join(', ') || 'none'));
 }

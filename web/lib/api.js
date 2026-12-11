@@ -60,4 +60,4 @@ export const STATUS = {
   DRAFT: ['Draft', 'grey'], SUBMITTED: ['Submitted', 'blue'], RETURNED: ['Returned', 'red'], APPROVED: ['Approved', 'teal'],
   VERIFIED_LOCKED: ['Verified & Locked', 'green'], BILLED: ['Billed', 'purple'], SUPERSEDED: ['Superseded', 'grey'],
 };
-export const ROLE_LABEL = { ADMIN: 'Admin', SUPERVISOR: 'Supervisor', CENTRAL: 'Central Team', FINANCE: 'Finance', ENGINEER: 'Engineer' };
+export const ROLE_LABEL = { ADMIN: 'Admin', SUPERVISOR: 'Supervisor', CENTRAL: 'Central Team', FINANCE: 'Accounts Team', ENGINEER: 'Engineer', CLIENT: 'Client (bank)' };

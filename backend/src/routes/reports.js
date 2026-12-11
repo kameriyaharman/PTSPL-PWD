@@ -23,7 +23,7 @@ router.get('/reports', wrap(async (req, res) => {
     .select(db.raw(`(select count(*) from report_activities a where a."reportId"=r.id and a.status in ('COMPLETED','EXISTING','NOT_FEASIBLE','NOT_APPLICABLE'))::int as "doneCount"`))
     .orderBy('r.updatedAt', 'desc');
   scopeBranches(q, req.user);
-  if (req.user.role === 'FINANCE') q.whereIn('r.status', ['VERIFIED_LOCKED', 'BILLED']); // Finance: completed reports only
+  if (['FINANCE', 'CLIENT'].includes(req.user.role)) q.whereIn('r.status', ['VERIFIED_LOCKED', 'BILLED']); // Accounts / Client: final reports only
   const { status, state, engineerId, branchId, from, to } = req.query;
   if (status) q.whereIn('r.status', String(status).split(','));
   else q.whereNot('r.status', 'SUPERSEDED');

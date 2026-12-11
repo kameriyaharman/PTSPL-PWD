@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { api, useApi, download, fmtDate, getUser, inr } from '@/lib/api';
+import { api, useApi, download, fmtDate, getUser, inr, getToken, API } from '@/lib/api';
 import { Page, Card, Table, StatusBadge, WorkBadge, Photo, Lightbox, Modal, F, useAsync, Badge } from '@/lib/ui';
 import { allFields, gradientLabel } from '@/lib/engine/activity';
 
@@ -219,6 +219,16 @@ function ExceptionModal({ x, name, onClose, onDone }) {
 function BillingInfo({ id, b, onSaved }) {
   const [v, setV] = useState({ poNo: b.poNo || '', poDate: b.poDate ? String(b.poDate).slice(0, 10) : '', billTo: b.billTo || '', shipTo: b.shipTo || '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
+  const [po, setPo] = useState(b.poDoc || null); const [upl, setUpl] = useState(false);
+  const attach = async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    setUpl(true); setErr(null);
+    try {
+      const fd = new FormData(); fd.append('file', f);
+      const r = await fetch(`${API}/reports/${id}/po-doc`, { method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Upload failed'); setPo(j.name); onSaved && onSaved();
+    } catch (x) { setErr(x.message); } finally { setUpl(false); e.target.value = ''; }
+  };
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const save = async () => { setBusy(true); setErr(null); try { await api(`/reports/${id}/billing-info`, { method: 'PUT', body: v }); onSaved && onSaved(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   return (
@@ -232,6 +242,12 @@ function BillingInfo({ id, b, onSaved }) {
         <F label="Ship to"><textarea rows={3} value={v.shipTo} onChange={set('shipTo')} placeholder={b.shipDefault || 'Branch address'} /></F>
       </div>
       <div className="row"><span className="muted small">Ship to blank = branch address.</span><span className="sp" /><button className="btn p sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save billing details'}</button></div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <b className="small">PO document</b>
+        <span className="muted small">{po ? '✓ ' + po : 'not attached'}</span><span className="sp" />
+        {po && <button className="btn sm" onClick={() => window.open(`${API}/reports/${id}/po-doc?inline=1&token=${encodeURIComponent(getToken() || '')}`, '_blank', 'noopener')}>View PO</button>}
+        <label className="btn sm">{upl ? 'Uploading…' : po ? 'Replace PO' : '📎 Attach PO (PDF / image)'}<input type="file" accept="application/pdf,image/*" hidden onChange={attach} disabled={upl} /></label>
+      </div>
     </div>
   );
 }

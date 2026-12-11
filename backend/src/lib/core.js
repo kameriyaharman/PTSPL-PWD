@@ -2,7 +2,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
-const ROLES = ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE', 'ENGINEER'];
+const ROLES = ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE', 'ENGINEER', 'CLIENT']; // FINANCE = Accounts Team; CLIENT = bank (client, 11 Dec)
 const COMPLETED = ['VERIFIED_LOCKED', 'BILLED']; // what Finance may see
 
 // Role permission matrix (design page 22) — enforced on the server.
@@ -11,7 +11,8 @@ const PERMS = {
   'report.approve': ['ADMIN', 'SUPERVISOR'],
   'report.verify': ['ADMIN', 'CENTRAL'],
   'report.revise': ['ADMIN', 'SUPERVISOR'],
-  'billing': ['ADMIN'], // client 6 Dec: billing, inventory, expenses — Admin only
+  'billing': ['ADMIN'],
+  'billing.view': ['ADMIN', 'FINANCE'], // Accounts Team: billing sheets + PO of final reports // client 6 Dec: billing, inventory, expenses — Admin only
   'money': ['ADMIN'],
   'masters': ['ADMIN'],
   'export': ['ADMIN', 'SUPERVISOR', 'CENTRAL', 'FINANCE'],
@@ -46,12 +47,13 @@ async function auth(req, res, next) {
     }
     delete user.passwordHash;
     req.user = user;
-    // client 10 Dec: Finance sees only completed (verified & locked / billed) reports — list + PDF / PPT, nothing else
-    if (user.role === 'FINANCE') {
+    // client 11 Dec: Accounts Team (FINANCE) and Client see only final reports, each through a short allow-list
+    if (user.role === 'FINANCE' || user.role === 'CLIENT') {
       const u = String(req.originalUrl || '').split('?')[0].replace(/^\/api/, '');
-      const ok = (req.method === 'GET' && (u === '/auth/me' || u === '/reports' || /^\/reports\/\d+\/(pdf|ppt)$/.test(u)))
-        || (req.method === 'POST' && u === '/auth/change-password');
-      if (!ok) return res.status(403).json({ error: 'Finance can only view completed reports (PDF / PPT)' });
+      const files = user.role === 'FINANCE' ? /^\/reports\/\d+\/(pdf|billing\.pdf|billing\.xlsx|po-doc)$/ : /^\/reports\/\d+\/(pdf|ppt)$/;
+      const lists = user.role === 'FINANCE' ? ['/auth/me', '/states', '/accounts/reports', '/accounts/reports.xlsx'] : ['/auth/me', '/states', '/client/reports'];
+      const ok = (req.method === 'GET' && (lists.includes(u) || files.test(u))) || (req.method === 'POST' && u === '/auth/change-password');
+      if (!ok) return res.status(403).json({ error: user.role === 'CLIENT' ? 'Client access: final reports only' : 'Accounts access: final reports, billing sheets and PO only' });
     }
     next();
   } catch (e) {
