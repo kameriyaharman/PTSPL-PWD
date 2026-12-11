@@ -179,7 +179,7 @@ async function summary({ state } = {}) {
     .select('r.id', 'r.reportNo', 'r.status', 'r.submittedAt', 'b.solId', 'b.name as branchName', 'b.state').orderBy('r.submittedAt', 'desc');
   if (state) q.where('b.state', state);
   const out = [];
-  for (const r of await q) { const s = await build(r.id); out.push({ ...r, total: s.total, items: s.lines.length, missing: s.missing, final: s.final, poNo: s.billing.poNo, poDate: s.billing.poDate }); }
+  for (const r of await q) { const s = await build(r.id); out.push({ ...r, total: s.total, items: s.lines.length, missing: s.missing, final: s.final, poNo: s.billing.poNo, poDate: s.billing.poDate, hasPo: !!s.billing.poDoc }); }
   return out;
 }
 
