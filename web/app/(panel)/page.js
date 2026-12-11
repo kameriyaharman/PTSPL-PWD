@@ -84,10 +84,10 @@ export default function Dashboard() {
 
           {/* KPI tiles */}
           <div className="db-tiles">
-            <Tile icon="✅" tone="green" label="Branches done" value={n(d.completed)} sub={`${pct(d.completed, d.branches)}% of ${n(d.branches)}`} href="/progress" />
-            <Tile icon="🛠️" tone="amber" label="In progress" value={n(d.inProgress)} sub={`${n(d.notStarted)} not started`} href="/progress" />
+            <Tile icon="✅" tone="green" label="Branches done" value={n(d.completed)} sub={`${pct(d.completed, d.branches)}% of ${n(d.branches)}`} href="/exports?status=APPROVED,VERIFIED_LOCKED,BILLED" />
+            <Tile icon="🛠️" tone="amber" label="In progress" value={n(d.inProgress)} sub={`${n(d.notStarted)} not started`} href="/exports?status=DRAFT,SUBMITTED,RETURNED" />
             <Tile icon="📝" tone="blue" label="Awaiting approval" value={n(d.awaitingApproval)} sub={d.flagged ? `⚑ ${d.flagged} flagged` : 'No flags'} href="/approvals" />
-            <Tile icon="🔒" tone="teal" label="Verified & locked" value={n(d.verifiedLocked)} sub="Ready for billing" href="/verification" />
+            <Tile icon="🔒" tone="teal" label="Verified & locked" value={n(d.verifiedLocked)} sub="Ready for billing" href="/exports?status=VERIFIED_LOCKED,BILLED" />
             <Tile icon="🎫" tone={d.overdueTickets ? 'red' : 'purple'} label="Open tickets" value={n(d.openTickets)} sub={d.overdueTickets ? `${d.overdueTickets} overdue` : 'None overdue'} href="/tickets" />
             <Tile icon="👷" tone="navy" label="Engineers on site" value={`${d.engineersOnSite}/${d.engineersTotal}`} sub="Checked in today" href="/attendance" />
           </div>

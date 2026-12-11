@@ -4,7 +4,9 @@ const ExcelJS = require('exceljs');
 const db = require('../db');
 const { parseFile } = require('../lib/importer');
 const M = require('../services/masters');
-const { wrap, auth, need, audit, diff, pick, fail, scopeBranches, canSeeBranch, whereState } = require('../lib/core');
+const fs = require('fs');
+const path = require('path');
+const { wrap, auth, need, audit, diff, pick, fail, scopeBranches, canSeeBranch, whereState, hidePo, can } = require('../lib/core');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const FIELDS = ['solId', 'name', 'client', 'address', 'city', 'district', 'state', 'pin', 'vertical', 'atmCount', 'atmIds', 'lat', 'lng', 'contacts', 'engineerId', 'targetDate'];
@@ -20,7 +22,8 @@ router.get('/branches', wrap(async (req, res) => {
     .select(db.raw(`(select s.date from schedules s where s."branchId" = b.id and s.date >= current_date order by s.date limit 1) as "nextVisit"`))
     .orderBy('b.solId');
   scopeBranches(q, req.user);
-  const { state, district, engineerId, search, unassigned } = req.query;
+  const { state, district, engineerId, search, unassigned, po } = req.query;
+  if (po === 'missing') q.whereNull('b.poFile'); else if (po === 'yes') q.whereNotNull('b.poFile');
   if (state) whereState(q, 'b.state', state);
   if (district) q.where('b.district', district);
   if (engineerId) q.where('b.engineerId', engineerId);
@@ -31,7 +34,7 @@ router.get('/branches', wrap(async (req, res) => {
     const boq = await db('boq_plans').whereIn('branchId', rows.map((r) => r.id)).select('branchId', 'activityCode', 'workArea', 'plannedQty', 'source');
     rows.forEach((r) => { r.boq = boq.filter((x) => x.branchId === r.id); });
   }
-  res.json(rows);
+  res.json(rows.map((r) => hidePo(r, req.user)));
 }));
 
 // ---------- Engineer self-service (app) ----------
@@ -89,7 +92,7 @@ router.get('/branches/:id', wrap(async (req, res) => {
   const b = await db('branches as b').leftJoin('users as u', 'u.id', 'b.engineerId').where('b.id', req.params.id).first('b.*', 'u.name as engineerName');
   const boq = await db('boq_plans').where({ branchId: b.id }).orderBy(['activityCode', 'workArea']);
   const reports = await db('reports').where({ branchId: b.id }).orderBy('revision', 'desc').select('id', 'reportNo', 'revision', 'status', 'submittedAt', 'lockedAt');
-  res.json({ ...b, boq, reports });
+  res.json({ ...hidePo(b, req.user), boq, reports });
 }));
 
 router.post('/branches', need('masters'), wrap(async (req, res) => {
@@ -156,6 +159,54 @@ router.post('/branches/assign', need('ops'), wrap(async (req, res) => {
   await db('reports').whereIn('branchId', branchIds).whereIn('status', ['DRAFT', 'RETURNED']).update({ engineerId });
   await audit(req, 'Sites assigned', 'branch', branchIds.join(','), before, { engineerId, targetDate });
   res.json({ ok: true, assigned: branchIds.length });
+}));
+
+// Withdraw sites from an engineer (engineer on leave etc.) — branches go back to "unassigned"; open drafts stay saved on the server
+// and move to whichever engineer is assigned next (client 11 Dec).
+router.post('/branches/unassign', need('ops'), wrap(async (req, res) => {
+  const { branchIds } = req.body || {};
+  if (!Array.isArray(branchIds) || !branchIds.length) fail(400, 'Select the sites to withdraw');
+  const before = await db('branches').whereIn('id', branchIds).select('id', 'solId', 'engineerId');
+  await db('branches').whereIn('id', branchIds).update({ engineerId: null, targetDate: null, updatedAt: new Date() });
+  await audit(req, 'Sites withdrawn from engineer', 'branch', branchIds.join(','), before, { engineerId: null });
+  res.json({ ok: true, withdrawn: branchIds.length });
+}));
+
+// ---------- Purchase Order per branch (Admin) — set at assignment or any time later; flows to billing & Accounts ----------
+const poUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+router.post('/branches/po', need('billing'), poUpload.single('file'), wrap(async (req, res) => {
+  const b = req.body || {};
+  let ids = b.branchIds; try { if (typeof ids === 'string') ids = JSON.parse(ids); } catch (e) { ids = String(ids).split(','); }
+  ids = (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
+  if (!ids.length) fail(400, 'Select the branches this PO covers');
+  const upd = {};
+  for (const k of ['poNo', 'billTo', 'shipTo']) if (b[k] !== undefined) upd[k] = String(b[k]).trim() || null;
+  if (b.poDate !== undefined) upd.poDate = b.poDate || null;
+  if (req.file) {
+    const mime = req.file.mimetype || 'application/octet-stream';
+    if (!/^(application\/pdf|image\/)/.test(mime)) fail(400, 'PO must be a PDF or an image');
+    const ext = mime === 'application/pdf' ? 'pdf' : (mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const rel = `po/branch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const dir = require('./photos').UPLOAD_DIR;
+    fs.mkdirSync(path.join(dir, 'po'), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), req.file.buffer);
+    Object.assign(upd, { poFile: rel, poMime: mime, poName: req.file.originalname || 'Purchase Order' });
+  }
+  if (!Object.keys(upd).length) fail(400, 'Enter the PO number / date or choose the PO file');
+  upd.poAt = new Date();
+  const before = await db('branches').whereIn('id', ids).select('id', 'solId', 'poNo', 'poName');
+  await db('branches').whereIn('id', ids).update(upd);
+  await audit(req, 'PO attached to branches', 'branch', ids.join(','), before, pick(upd, ['poNo', 'poDate', 'poName']));
+  res.json({ ok: true, branches: ids.length });
+}));
+router.get('/branches/:id/po-doc', need('billing.view'), wrap(async (req, res) => {
+  const b = await db('branches').where({ id: req.params.id }).first();
+  if (!b || !b.poFile) fail(404, 'No PO attached to this branch');
+  const file = path.join(require('./photos').UPLOAD_DIR, b.poFile);
+  if (!fs.existsSync(file)) fail(404, 'PO file missing');
+  res.setHeader('Content-Type', b.poMime || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `${req.query.inline !== undefined ? 'inline' : 'attachment'}; filename="${b.solId}_PO${path.extname(b.poFile)}"`);
+  res.end(fs.readFileSync(file));
 }));
 
 // ---------- Excel / CSV import with preview ----------

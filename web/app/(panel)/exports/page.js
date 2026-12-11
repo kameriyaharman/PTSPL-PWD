@@ -1,11 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useApi, download, fmtDate, STATUS } from '@/lib/api';
 import { Page, Card, Table, StatusBadge, F, useAsync } from '@/lib/ui';
 
+const QUICK = [['APPROVED,VERIFIED_LOCKED,BILLED', 'Completed (approved + verified + billed)'], ['DRAFT,SUBMITTED,RETURNED', 'In progress (draft + submitted + returned)'], ['VERIFIED_LOCKED,BILLED', 'Verified & locked + billed']];
 export default function Exports() {
   const [f, setF] = useState({ state: '', status: '', engineerId: '', from: '', to: '' });
+  // dashboard tiles open this page pre-filtered (?status=A,B)
+  useEffect(() => { const st = new URLSearchParams(window.location.search).get('status'); if (st) setF((x) => ({ ...x, status: st })); }, []);
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const { data: rows } = useApi('/reports?' + qs, [qs]);
   const { data: states } = useApi('/states');
@@ -18,7 +21,7 @@ export default function Exports() {
       <Card>
         <div className="form">
           <F label="State"><select value={f.state} onChange={set('state')}><option value="">All</option>{(states || []).map((s) => <option key={s.state}>{s.state}</option>)}</select></F>
-          <F label="Status"><select value={f.status} onChange={set('status')}><option value="">All current</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></F>
+          <F label="Status"><select value={f.status} onChange={set('status')}><option value="">All current</option>{QUICK.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></F>
           <F label="Engineer"><select value={f.engineerId} onChange={set('engineerId')}><option value="">All</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></F>
           <F label="From"><input type="date" value={f.from} onChange={set('from')} /></F>
           <F label="To"><input type="date" value={f.to} onChange={set('to')} /></F>

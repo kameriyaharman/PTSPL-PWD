@@ -15,7 +15,7 @@ export default function EngineerProfile() {
   if (!u) return <div className="muted">Loading…</div>;
   const s = u.stats || {};
   return (
-    <Page title={u.name} sub={`${u.empId} · ${u.mobile || ''} · ${u.state || ''} · ${(u.districts || []).join(', ')}`} actions={<>{u.mobile && <a className="btn" href={'tel:' + u.mobile}>📞 Call</a>}<button className="btn p" onClick={() => setAssign(true)}>Assign sites</button></>}>
+    <Page title={u.name} sub={`${u.empId} · ${u.mobile || ''} · ${u.state || ''} · ${(u.districts || []).join(', ')}`} actions={<>{u.mobile && <a className="btn" href={'tel:' + u.mobile}>📞 Call</a>}<button className="btn p" onClick={() => setAssign(true)}>Assign sites</button><button className="btn" onClick={() => setAssign('transfer')}>🔁 Transfer / withdraw sites</button></>}>
       <div className="kpis"><Kpi l="Sites assigned" v={u.sites.length} /><Kpi l="Reports done" v={(s.APPROVED || 0) + (s.VERIFIED_LOCKED || 0) + (s.BILLED || 0)} c="green" /><Kpi l="Drafts" v={s.DRAFT || 0} /><Kpi l="Returned" v={s.RETURNED || 0} c="red" /></div>
       <div className="grid g2">
         <Card title="Recent check-ins" flush>
@@ -28,7 +28,7 @@ export default function EngineerProfile() {
       <Card title="Reports" flush>
         <Table rows={reports} cols={[{ t: 'Report', r: (r) => <Link href={'/reports/' + r.id}>{r.reportNo}</Link> }, { t: 'Branch', r: (r) => r.branchName }, { t: 'Status', k: 'status' }, { t: 'Updated', r: (r) => fmtDate(r.updatedAt, 1) }]} />
       </Card>
-      {assign && <AssignModal engineers={all || []} preset={id} onClose={() => setAssign(false)} />}
+      {assign && <AssignModal engineers={all || []} preset={id} mode={assign === 'transfer' ? 'transfer' : 'assign'} onClose={() => { setAssign(false); window.location.reload(); }} />}
     </Page>
   );
 }

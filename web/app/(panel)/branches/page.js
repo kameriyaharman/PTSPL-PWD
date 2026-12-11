@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { api, useApi, download, getUser, fmtDate } from '@/lib/api';
 import { Page, Card, Table, Modal, F, useForm, useAsync, StatusBadge, Kpi } from '@/lib/ui';
 import CsvImport from '@/lib/CsvImport';
+import { PoFields, emptyPo, poFilled, savePo } from '@/lib/AssignModal';
 
 export default function Branches() {
   const [search, setSearch] = useState('');
@@ -14,6 +15,8 @@ export default function Branches() {
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(false);
   const [sel, setSel] = useState([]);
+  const [poFor, setPoFor] = useState(false);
+  const isAdminRole = (getUser() || {}).role === 'ADMIN';
   const [del, setDel] = useState(false);
   const [csv, setCsv] = useState(null);
   const admin = getUser().role === 'ADMIN';
@@ -34,6 +37,7 @@ export default function Branches() {
           {admin && <>
             <button className="btn sm" onClick={() => setSel((data || []).map((b) => b.id))}>Select all shown ({(data || []).length})</button>
             {sel.length > 0 && <button className="btn sm" onClick={() => setSel([])}>Clear ({sel.length})</button>}
+            {isAdminRole && <button className="btn sm" disabled={!sel.length} onClick={() => setPoFor(true)}>📎 Attach PO to selected</button>}
             <button className="btn sm r" disabled={!sel.length} onClick={() => setDel(true)}>🗑 Delete selected</button>
           </>}
         </div>
@@ -43,9 +47,11 @@ export default function Branches() {
           ...(admin ? [{ t: '', k: 'sel', r: (b) => <input type="checkbox" checked={sel.includes(b.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSel(e.target.checked ? [...sel, b.id] : sel.filter((i) => i !== b.id))} /> }] : []),
           { t: 'SOL ID', k: 'solId' }, { t: 'Branch', k: 'name' }, { t: 'State / District', r: (b) => `${b.state || ''} / ${b.district || ''}` }, { t: 'Vertical', k: 'vertical' },
           { t: 'ATM', k: 'atmCount', num: 1 }, { t: 'Engineer', r: (b) => b.engineerName || <span className="muted">unassigned</span> }, { t: 'BOQ lines', k: 'boqLines', num: 1 },
-          { t: 'Next visit', r: (b) => fmtDate(b.nextVisit) }, { t: 'Report', r: (b) => (b.reportId ? <Link href={'/reports/' + b.reportId} onClick={(e) => e.stopPropagation()}><StatusBadge s={b.reportStatus} /></Link> : <span className="muted small">not started</span>) },
+          { t: 'Next visit', r: (b) => fmtDate(b.nextVisit) },
+          ...(isAdminRole ? [{ t: 'PO', r: (b) => (b.poFile ? <span className="b green" title={[b.poNo, b.poDate && fmtDate(b.poDate)].filter(Boolean).join(' · ')}>✅ PO uploaded</span> : b.poNo ? <span className="b amber">PO {b.poNo}</span> : <span className="muted small">—</span>) }] : []), { t: 'Report', r: (b) => (b.reportId ? <Link href={'/reports/' + b.reportId} onClick={(e) => e.stopPropagation()}><StatusBadge s={b.reportStatus} /></Link> : <span className="muted small">not started</span>) },
         ]} />
       </Card>
+      {poFor && <PoModal ids={sel} onClose={() => setPoFor(false)} onDone={async () => { setPoFor(false); setSel([]); await reload(); }} />}
       {edit && <BranchModal b={edit} admin={admin} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await reload(); }} />}
       {csv && <CsvImport kind={csv} title={csv === 'boq' ? 'Import BOQ planned quantity (existing branches)' : 'Update branches — ATM IDs, location, engineer'} onClose={() => setCsv(null)} onDone={reload} />}
       {del && <DeleteModal ids={sel} onClose={() => setDel(false)} onDone={async () => { setSel([]); await reload(); }} />}
@@ -133,6 +139,19 @@ function DeleteModal({ ids, onClose, onDone }) {
       <div className="alert">Deletes the selected branches with their BOQ and planned visits. Branches that already have a site report, check-in or ticket are kept. This cannot be undone — take a backup first (System → Backup now).</div>
       <F label='Type "DELETE" to confirm'><input value={confirm} onChange={(e) => setConfirm(e.target.value)} /></F>
       <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn r" disabled={confirm !== 'DELETE' || A.busy} onClick={() => A.run(async () => { const r = await api('/branches/bulk-delete', { method: 'POST', body: { ids, confirm } }); await onDone(); return r; }, 'Deleted')}>Delete</button></div>
+    </Modal>
+  );
+}
+
+function PoModal({ ids, onClose, onDone }) {
+  const [v, setV] = useState(emptyPo());
+  const A = useAsync();
+  return (
+    <Modal title={`Attach PO to ${ids.length} branch(es)`} onClose={onClose}>
+      <A.Msg />
+      <div className="muted small" style={{ marginBottom: 8 }}>The PO is kept with the branch — it shows on that branch's billing sheet and for the Accounts Team automatically, whenever the report is done. Engineers don't see it. Attaching again replaces the earlier PO.</div>
+      <PoFields v={v} setV={setV} />
+      <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn p" disabled={!poFilled(v) || A.busy} onClick={() => A.run(async () => { await savePo(ids, v); await onDone(); }, 'PO attached')}>{A.busy ? 'Saving…' : `Attach to ${ids.length} branch(es)`}</button></div>
     </Modal>
   );
 }

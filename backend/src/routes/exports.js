@@ -66,7 +66,8 @@ router.post('/reports/:id/po-doc', need('billing'), poUpload.single('file'), wra
 }));
 router.get('/reports/:id/po-doc', need('billing.view'), wrap(async (req, res) => {
   const r = await scoped(req);
-  const p = await db('photos').where({ reportId: r.id, kind: 'PO_DOC' }).orderBy('id', 'desc').first();
+  let p = await db('photos').where({ reportId: r.id, kind: 'PO_DOC' }).orderBy('id', 'desc').first();
+  if (!p) { const b = await db('branches').where({ id: r.branchId }).first(); if (b && b.poFile) p = { filePath: b.poFile, mime: b.poMime }; }
   if (!p) fail(404, 'No PO attached to this report');
   const file = path.join(require('./photos').UPLOAD_DIR, p.filePath);
   if (!fs.existsSync(file)) fail(404, 'PO file missing');
@@ -78,6 +79,8 @@ async function accountsRows(q) {
   const rows = (await BS.summary({ state: q.state })).filter((r) => COMPLETED.includes(r.status));
   const po = await db('photos').where({ kind: 'PO_DOC' }).whereIn('reportId', rows.map((r) => r.id)).select('reportId');
   const hasPo = new Set(po.map((p) => p.reportId));
+  const bp = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').whereIn('r.id', rows.map((r) => r.id)).whereNotNull('b.poFile').select('r.id');
+  bp.forEach((x) => hasPo.add(x.id));
   const t = (s) => String(s || '').toLowerCase();
   return rows.filter((r) => (!q.branch || t(r.branchName).includes(t(q.branch)))
     && (!q.sol || t(r.solId).includes(t(q.sol))) && (!q.poNo || t(r.poNo).includes(t(q.poNo))))

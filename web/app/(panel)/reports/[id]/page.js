@@ -244,7 +244,7 @@ function BillingInfo({ id, b, onSaved }) {
       <div className="row"><span className="muted small">Ship to blank = branch address.</span><span className="sp" /><button className="btn p sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save billing details'}</button></div>
       <div className="row" style={{ marginTop: 10 }}>
         <b className="small">PO document</b>
-        <span className="muted small">{po ? '✓ ' + po : 'not attached'}</span><span className="sp" />
+        <span className="muted small">{po ? '✓ ' + po + (b.poFrom === 'branch' ? ' (attached to the branch at assignment)' : '') : 'not attached'}</span><span className="sp" />
         {po && <button className="btn sm" onClick={() => window.open(`${API}/reports/${id}/po-doc?inline=1&token=${encodeURIComponent(getToken() || '')}`, '_blank', 'noopener')}>View PO</button>}
         <label className="btn sm">{upl ? 'Uploading…' : po ? 'Replace PO' : '📎 Attach PO (PDF / image)'}<input type="file" accept="application/pdf,image/*" hidden onChange={attach} disabled={upl} /></label>
       </div>

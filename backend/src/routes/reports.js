@@ -2,7 +2,7 @@ const router = require('express').Router();
 const db = require('../db');
 const R = require('../services/reports');
 const M = require('../services/masters');
-const { wrap, auth, need, can, audit, diff, pick, fail, scopeBranches, canSeeBranch, today } = require('../lib/core');
+const { wrap, auth, need, can, audit, diff, pick, fail, scopeBranches, canSeeBranch, today, hidePo } = require('../lib/core');
 
 router.use(auth);
 
@@ -42,7 +42,7 @@ router.post('/reports', need('report.edit'), wrap(async (req, res) => {
   if (!(await canSeeBranch(req.user, branchId))) fail(403, 'Branch is not assigned to you');
   const branch = await db('branches').where({ id: branchId }).first();
   const open = await db('reports').where({ branchId }).whereNot('status', 'SUPERSEDED').orderBy('revision', 'desc').first();
-  if (open && R.EDITABLE.includes(open.status)) return res.json(open);
+  if (open && R.EDITABLE.includes(open.status)) return res.json(hidePo(open, req.user));
   if (open) fail(409, `Report ${open.reportNo} is ${open.status}. A new revision must be authorised by a supervisor.`);
   const [row] = await db('reports').insert({
     clientId: clientId || null, reportNo: `DRAFT-${branch.solId}-R0`, /* real serial PTSPL-1502-R0 … is given at first submission */ branchId, revision: 0,
@@ -60,10 +60,11 @@ router.get('/reports/:id', wrap(async (req, res) => {
   const validation = await R.validateReport(full);
   const names = await db('users').whereIn('id', [full.report.approvedById, full.report.verifiedById].filter(Boolean)).select('id', 'name');
   const nm = Object.fromEntries(names.map((n) => [n.id, n.name]));
+  const isBill = can(req.user, 'billing');
   res.json({
-    ...full, consolidation: cons, validation,
+    ...full, report: hidePo(full.report, req.user), branch: hidePo(full.branch, req.user), consolidation: cons, validation,
     approvedByName: nm[full.report.approvedById], verifiedByName: nm[full.report.verifiedById],
-    photos: full.photos.map((p) => pick(p, ['id', 'kind', 'activityCode', 'workArea', 'photoKey', 'stage', 'label', 'lat', 'lng', 'accuracy', 'address', 'takenAt', 'mime'])),
+    photos: full.photos.filter((p) => isBill || p.kind !== 'PO_DOC').map((p) => pick(p, ['id', 'kind', 'activityCode', 'workArea', 'photoKey', 'stage', 'label', 'lat', 'lng', 'accuracy', 'address', 'takenAt', 'mime'])),
   });
 }));
 

@@ -62,6 +62,9 @@ async function auth(req, res, next) {
 }
 
 const can = (user, perm) => PERMS[perm].includes(user.role);
+// PO / commercial fields stay with Admin (and Accounts via their own endpoints) — engineers, supervisors, client never see them
+const PO_FIELDS = ['poNo', 'poDate', 'billTo', 'shipTo', 'poFile', 'poMime', 'poName', 'poAt'];
+const hidePo = (obj, user) => { if (!obj || can(user, 'billing')) return obj; const o = { ...obj }; PO_FIELDS.forEach((k) => delete o[k]); return o; };
 const need = (perm) => (req, res, next) => (can(req.user, perm) ? next() : res.status(403).json({ error: 'Not permitted for your role' }));
 
 /** Apply server-side data scope to a query that has a `branches` alias `b`. */
@@ -116,4 +119,4 @@ function haversine(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
-module.exports = { COMPLETED, normState, whereState, ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };
+module.exports = { PO_FIELDS, hidePo, COMPLETED, normState, whereState, ROLES, PERMS, HttpError, fail, wrap, sign, auth, can, need, scopeBranches, canSeeBranch, audit, diff, pick, today, haversine, JWT_SECRET };
