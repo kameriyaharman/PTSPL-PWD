@@ -26,14 +26,14 @@ export default function Accounts() {
         </div>
         <div className="row" style={{ marginTop: 10 }}><span className="sp" /><button className="btn p" disabled={A.busy || !rows || !rows.length} onClick={() => dl('/accounts/reports.xlsx' + (qs ? '?' + qs : ''))}>⬇ Billing sheet — all shown (Excel)</button></div>
       </Card>
-      {rows && <div className="kpis"><Kpi l="Final reports" v={rows.length} /><Kpi l="Billing amount (before tax)" v={inr(rows.reduce((a, r) => a + r.total, 0))} c="green" /><Kpi l="PO attached" v={`${rows.filter((r) => r.hasPo).length} / ${rows.length}`} /></div>}
+      {rows && <div className="kpis"><Kpi l="Final reports" v={rows.length} /><Kpi l="Billing amount (before tax)" v={inr(rows.reduce((a, r) => a + r.total, 0))} c="green" /><Kpi l="PO uploaded" v={`${rows.filter((r) => r.hasPo).length} / ${rows.length}`} /></div>}
       <Card className="flush">
         <Table cols={[
           { t: 'Report ID', r: (r) => <b>{r.reportNo}</b> },
           { t: 'Branch', k: 'branchName' }, { t: 'SOL ID', k: 'solId' }, { t: 'State', k: 'state' },
-          { t: 'Status', r: () => <span className="badge green">Final</span> },
+          { t: 'Status', r: () => <span className="b green">Final</span> },
           { t: 'Purchase Order', r: (r) => (r.hasPo
-            ? <><span className="small">{r.poNo || 'PO'}{r.poDate ? ' · ' + fmtDate(r.poDate) : ''}</span><br /><button className="btn sm" onClick={() => view(`/reports/${r.id}/po-doc`)}>View</button> <button className="btn sm" onClick={() => dl(`/reports/${r.id}/po-doc`)}>⬇</button></>
+            ? <><span className="b green" style={{ fontWeight: 700 }}>✅ PO uploaded</span><br /><span className="small">{r.poNo || ''}{r.poDate ? ' · ' + fmtDate(r.poDate) : ''}</span><br /><button className="btn sm" onClick={() => view(`/reports/${r.id}/po-doc`)}>View</button> <button className="btn sm" onClick={() => dl(`/reports/${r.id}/po-doc`)}>⬇</button></>
             : <span className="muted small">{r.poNo ? r.poNo + ' · ' : ''}not attached</span>) },
           { t: 'Billing amount', r: (r) => <><b>{inr(r.total)}</b><br /><button className="btn sm" onClick={() => dl(`/reports/${r.id}/billing.xlsx`)}>⬇ Excel</button></> },
           { t: 'Report (BM sign-off)', r: (r) => <><button className="btn sm" onClick={() => view(`/reports/${r.id}/pdf`)}>View</button> <button className="btn sm" onClick={() => dl(`/reports/${r.id}/pdf`)}>⬇ PDF</button></> },
