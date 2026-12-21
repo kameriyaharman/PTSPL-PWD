@@ -41,7 +41,6 @@ async function run() {
   await oneTimeClientRateSets();
   await oneTimeHarmanAdmin();
   await oneTimeAccountsClientLogins();
-  await diagMissing();
   await db.destroy();
 }
 
@@ -388,29 +387,3 @@ async function oneTimeAccountsClientLogins() {
   console.log('Data fix ' + key + ': created ' + (made.join(', ') || 'none'));
 }
 
-/* TEMP read-only diagnostic (21 Dec): MINT (1196) & ASHOK NAGAR 2ND AVENUE (1190) reported missing */
-async function diagMissing() {
-  try {
-    const L = (...a) => console.log('DIAG21', ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
-    const br = await db('branches').where((w) => w.whereIn('solId', ['1190', '1196']).orWhereRaw('"name" ilike ?', ['%mint%']).orWhereRaw('"name" ilike ?', ['%ashok nagar%']));
-    L('branches', br.map((b) => ({ id: b.id, sol: b.solId, name: b.name, state: b.state, eng: b.engineerId, upd: b.updatedAt })));
-    const rep = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').whereIn('b.solId', ['1190', '1196', '1003']).select('r.id', 'b.solId', 'r.reportNo', 'r.status', 'r.engineerId', 'r.updatedAt');
-    L('reports', rep);
-    const engs = await db('users').whereIn('id', [...new Set(br.map((b) => b.engineerId).concat(rep.map((r) => r.engineerId)).filter(Boolean))]).select('id', 'name', 'empId', 'active');
-    L('engineers', engs);
-    const au = await db('audit_log').where((w) => w.whereRaw('"before"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"after"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"recordId" ~ ?', ['(^|,)(' + br.map((b) => b.id).join('|') + ')(,|$)'])).orderBy('id', 'desc').limit(30).select('id', 'at', 'userName', 'action', 'recordId', 'after');
-    L('audit', au.map((a) => ({ ...a, after: a.after && String(a.after).slice(0, 200) })));
-    const w = await db('audit_log').where({ action: 'Sites withdrawn from engineer' }).orderBy('id').select('id', 'at', 'userName', 'recordId', 'before');
-    for (const a of w) {
-      const ids = String(a.recordId).split(',').map(Number);
-      const now = await db('branches as b').leftJoin('users as u', 'u.id', 'b.engineerId').whereIn('b.id', ids).select('b.id', 'b.solId', 'b.name', 'u.name as eng');
-      const bef = (Array.isArray(a.before) ? a.before : []);
-      const names = await db('users').whereIn('id', [...new Set(bef.map((x) => x.engineerId).filter(Boolean))]).select('id', 'name');
-      L('withdraw', { id: a.id, at: a.at, by: a.userName, n: ids.length, before: bef.map((x) => (names.find((u) => u.id === x.engineerId) || {}).name || x.engineerId), now: now.map((b) => b.solId + ' ' + b.name + ' -> ' + (b.eng || 'UNASSIGNED')) });
-    }
-    const asg = await db('audit_log').where({ action: 'Sites assigned' }).where('at', '>', '2026-12-11').orderBy('id').select('id', 'at', 'userName', 'recordId', 'after');
-    L('assigned-after-11dec', asg.map((a) => ({ id: a.id, at: a.at, by: a.userName, rec: a.recordId, after: a.after })));
-    const del = await db('audit_log').whereIn('action', ['Branches bulk deleted', 'Branch deleted']).orderBy('id', 'desc').limit(10).select('id', 'at', 'userName', 'recordId', 'before');
-    L('deletes', del.map((d) => ({ ...d, has: /\"(1190|1196)\"/.test(JSON.stringify(d.before)), before: undefined })));
-  } catch (e) { console.log('DIAG21 error', e.message); }
-}
