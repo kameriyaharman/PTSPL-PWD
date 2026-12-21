@@ -400,6 +400,16 @@ async function diagMissing() {
     L('engineers', engs);
     const au = await db('audit_log').where((w) => w.whereRaw('"before"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"after"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"recordId" ~ ?', ['(^|,)(' + br.map((b) => b.id).join('|') + ')(,|$)'])).orderBy('id', 'desc').limit(30).select('id', 'at', 'userName', 'action', 'recordId', 'after');
     L('audit', au.map((a) => ({ ...a, after: a.after && String(a.after).slice(0, 200) })));
+    const w = await db('audit_log').where({ action: 'Sites withdrawn from engineer' }).orderBy('id').select('id', 'at', 'userName', 'recordId', 'before');
+    for (const a of w) {
+      const ids = String(a.recordId).split(',').map(Number);
+      const now = await db('branches as b').leftJoin('users as u', 'u.id', 'b.engineerId').whereIn('b.id', ids).select('b.id', 'b.solId', 'b.name', 'u.name as eng');
+      const bef = (Array.isArray(a.before) ? a.before : []);
+      const names = await db('users').whereIn('id', [...new Set(bef.map((x) => x.engineerId).filter(Boolean))]).select('id', 'name');
+      L('withdraw', { id: a.id, at: a.at, by: a.userName, n: ids.length, before: bef.map((x) => (names.find((u) => u.id === x.engineerId) || {}).name || x.engineerId), now: now.map((b) => b.solId + ' ' + b.name + ' -> ' + (b.eng || 'UNASSIGNED')) });
+    }
+    const asg = await db('audit_log').where({ action: 'Sites assigned' }).where('at', '>', '2026-12-11').orderBy('id').select('id', 'at', 'userName', 'recordId', 'after');
+    L('assigned-after-11dec', asg.map((a) => ({ id: a.id, at: a.at, by: a.userName, rec: a.recordId, after: a.after })));
     const del = await db('audit_log').whereIn('action', ['Branches bulk deleted', 'Branch deleted']).orderBy('id', 'desc').limit(10).select('id', 'at', 'userName', 'recordId', 'before');
     L('deletes', del.map((d) => ({ ...d, has: /\"(1190|1196)\"/.test(JSON.stringify(d.before)), before: undefined })));
   } catch (e) { console.log('DIAG21 error', e.message); }
