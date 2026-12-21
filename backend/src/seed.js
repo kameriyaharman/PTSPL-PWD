@@ -398,9 +398,9 @@ async function diagMissing() {
     L('reports', rep);
     const engs = await db('users').whereIn('id', [...new Set(br.map((b) => b.engineerId).concat(rep.map((r) => r.engineerId)).filter(Boolean))]).select('id', 'name', 'empId', 'active');
     L('engineers', engs);
-    const au = await db('audit_log').where((w) => w.whereRaw('"before"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"after"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"recordId" ~ ?', ['(^|,)(' + br.map((b) => b.id).join('|') + ')(,|$)'])).orderBy('id', 'desc').limit(30).select('id', 'createdAt', 'userName', 'action', 'recordId', 'after');
+    const au = await db('audit_log').where((w) => w.whereRaw('"before"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"after"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"recordId" ~ ?', ['(^|,)(' + br.map((b) => b.id).join('|') + ')(,|$)'])).orderBy('id', 'desc').limit(30).select('id', 'at', 'userName', 'action', 'recordId', 'after');
     L('audit', au.map((a) => ({ ...a, after: a.after && String(a.after).slice(0, 200) })));
-    const del = await db('audit_log').whereIn('action', ['Branches bulk deleted', 'Branch deleted']).orderBy('id', 'desc').limit(10).select('id', 'createdAt', 'userName', 'recordId');
-    L('deletes', del);
+    const del = await db('audit_log').whereIn('action', ['Branches bulk deleted', 'Branch deleted']).orderBy('id', 'desc').limit(10).select('id', 'at', 'userName', 'recordId', 'before');
+    L('deletes', del.map((d) => ({ ...d, has: /\"(1190|1196)\"/.test(JSON.stringify(d.before)), before: undefined })));
   } catch (e) { console.log('DIAG21 error', e.message); }
 }
