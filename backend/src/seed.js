@@ -41,6 +41,7 @@ async function run() {
   await oneTimeClientRateSets();
   await oneTimeHarmanAdmin();
   await oneTimeAccountsClientLogins();
+  await diagMissing();
   await db.destroy();
 }
 
@@ -385,4 +386,21 @@ async function oneTimeAccountsClientLogins() {
   }
   await db('settings').insert({ key, value: JSON.stringify({ made }) });
   console.log('Data fix ' + key + ': created ' + (made.join(', ') || 'none'));
+}
+
+/* TEMP read-only diagnostic (21 Dec): MINT (1196) & ASHOK NAGAR 2ND AVENUE (1190) reported missing */
+async function diagMissing() {
+  try {
+    const L = (...a) => console.log('DIAG21', ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
+    const br = await db('branches').where((w) => w.whereIn('solId', ['1190', '1196']).orWhereRaw('"name" ilike ?', ['%mint%']).orWhereRaw('"name" ilike ?', ['%ashok nagar%']));
+    L('branches', br.map((b) => ({ id: b.id, sol: b.solId, name: b.name, state: b.state, eng: b.engineerId, upd: b.updatedAt })));
+    const rep = await db('reports as r').join('branches as b', 'b.id', 'r.branchId').whereIn('b.solId', ['1190', '1196', '1003']).select('r.id', 'b.solId', 'r.reportNo', 'r.status', 'r.engineerId', 'r.updatedAt');
+    L('reports', rep);
+    const engs = await db('users').whereIn('id', [...new Set(br.map((b) => b.engineerId).concat(rep.map((r) => r.engineerId)).filter(Boolean))]).select('id', 'name', 'empId', 'active');
+    L('engineers', engs);
+    const au = await db('audit_log').where((w) => w.whereRaw('"before"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"after"::text ~ ?', ['"(1190|1196)"']).orWhereRaw('"recordId" ~ ?', ['(^|,)(' + br.map((b) => b.id).join('|') + ')(,|$)'])).orderBy('id', 'desc').limit(30).select('id', 'createdAt', 'userName', 'action', 'recordId', 'after');
+    L('audit', au.map((a) => ({ ...a, after: a.after && String(a.after).slice(0, 200) })));
+    const del = await db('audit_log').whereIn('action', ['Branches bulk deleted', 'Branch deleted']).orderBy('id', 'desc').limit(10).select('id', 'createdAt', 'userName', 'recordId');
+    L('deletes', del);
+  } catch (e) { console.log('DIAG21 error', e.message); }
 }
