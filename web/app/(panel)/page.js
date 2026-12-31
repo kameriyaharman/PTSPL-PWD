@@ -138,6 +138,8 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {d.works && <WorksCard works={d.works} />}
+
           <div className="card db-card">
             <div className="hd"><h2>Material executed vs BOQ</h2><span className="muted small">Planned from admin BOQ · executed from site reports</span></div>
             <div className="db-mats">
@@ -159,5 +161,44 @@ export default function Dashboard() {
         </>
       )}
     </Page>
+  );
+}
+
+/* Ramps / handrails built — PAN India (client 31 Dec). Done = approved / verified / billed reports; in progress = draft / submitted / returned. */
+function WorksCard({ works }) {
+  const [open, setOpen] = useState(false);
+  const fmt = (x) => Number(x || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const states = [...new Set(works.flatMap((w) => w.byState.map((s) => s.state)))].sort();
+  const csv = () => {
+    const head = ['State', ...works.flatMap((w) => [w.label + ' (nos)', w.label + ' (' + w.uom + ')'])];
+    const rows = states.map((st) => [st, ...works.flatMap((w) => { const r = w.byState.find((x) => x.state === st); return [r ? r.done.n : 0, r ? r.done.q : 0]; })]);
+    rows.push(['PAN India', ...works.flatMap((w) => [w.done.n, w.done.q])]);
+    const blob = new Blob([[head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PTSPL_Ramps_Handrails_PAN_India.csv'; a.click();
+  };
+  return (
+    <div className="card db-card">
+      <div className="hd"><h2>Ramps &amp; handrails built — PAN India</h2><span className="muted small">From completed reports (approved / verified / billed)</span><span className="sp" />
+        <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'State-wise'}</button><button className="btn sm" onClick={csv}>⬇ Excel (CSV)</button></div>
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+        {works.map((w) => (
+          <div key={w.code} className="card" style={{ flex: '1 1 180px', margin: 0, padding: 12 }}>
+            <div className="muted small">{w.label}</div>
+            <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.2 }}>{fmt(w.done.n)} <span className="small muted" style={{ fontWeight: 400 }}>nos</span></div>
+            <div><b>{fmt(w.done.q)}</b> {w.uom}</div>
+            <div className="muted small">{w.code === '23' ? 'branches' : `Branch ${fmt(w.branch.n)} · ATM ${fmt(w.atm.n)}`}{w.wip.n ? ` · +${fmt(w.wip.n)} in progress (${fmt(w.wip.q)} ${w.uom})` : ''}</div>
+          </div>
+        ))}
+      </div>
+      {open && (
+        <div style={{ overflowX: 'auto', marginTop: 12 }}>
+          <table className="t"><thead><tr><th>State</th>{works.map((w) => <th key={w.code} className="num">{w.label}<br /><span className="muted small">nos · {w.uom}</span></th>)}</tr></thead>
+            <tbody>
+              {states.map((st) => <tr key={st}><td>{st}</td>{works.map((w) => { const r = w.byState.find((x) => x.state === st); return <td key={w.code} className="num">{r && r.done.n ? `${fmt(r.done.n)} · ${fmt(r.done.q)}` : '—'}{r && r.wip.n ? <div className="muted small">+{fmt(r.wip.n)} in progress</div> : null}</td>; })}</tr>)}
+              <tr><td><b>PAN India</b></td>{works.map((w) => <td key={w.code} className="num"><b>{fmt(w.done.n)} · {fmt(w.done.q)}</b></td>)}</tr>
+            </tbody></table>
+        </div>
+      )}
+    </div>
   );
 }

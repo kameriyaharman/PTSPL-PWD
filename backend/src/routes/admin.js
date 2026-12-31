@@ -41,6 +41,20 @@ async function dashboardData(req) {
   const add = (rows, k) => rows.forEach((r) => { const g = groupOf[r.activityCode]; if (!g || !g.group) return; const m = mat[g.group] || (mat[g.group] = { material: g.group, uom: g.uom, planned: 0, executed: 0 }); m[k] += Number(r.q) || 0; });
   add(planned, 'planned'); add(executed, 'executed');
 
+  // Ramps / handrails / granite / wheelchairs built — PAN India (client asks for these counts; 31 Dec)
+  const WORKS = [['01', 'Ramps', 'Sq Ft'], ['02', 'SS 304 Handrails', 'Rft'], ['22', 'Granite on ramps', 'Rsft'], ['23', 'Wheelchairs', 'Nos']];
+  const wq = await db('report_activities as a').join('reports as r', 'r.id', 'a.reportId').join('branches as b', 'b.id', 'r.branchId')
+    .whereIn('r.branchId', ids).whereNot('r.status', 'SUPERSEDED').whereIn('a.activityCode', WORKS.map((w) => w[0])).where('a.actualQty', '>', 0)
+    .select('a.activityCode', 'a.workArea', 'b.state', db.raw(`case when r.status in ('APPROVED','VERIFIED_LOCKED','BILLED') then 'done' else 'wip' end as st`))
+    .count('* as n').sum('a.actualQty as q').groupBy('a.activityCode', 'a.workArea', 'b.state', 'st');
+  const works = WORKS.map(([code, label, uom]) => {
+    const rows = wq.filter((r) => r.activityCode === code);
+    const t = (f) => rows.filter(f).reduce((x, r) => ({ n: x.n + Number(r.n), q: x.q + Number(r.q) }), { n: 0, q: 0 });
+    const r2 = (o) => ({ n: o.n, q: Math.round(o.q * 100) / 100 });
+    const byState = [...new Set(rows.map((r) => r.state || '—'))].sort().map((st) => ({ state: st, done: r2(t((r) => (r.state || '—') === st && r.st === 'done')), wip: r2(t((r) => (r.state || '—') === st && r.st === 'wip')) }));
+    return { code, label, uom, done: r2(t((r) => r.st === 'done')), wip: r2(t((r) => r.st === 'wip')), branch: r2(t((r) => r.st === 'done' && r.workArea !== 'ATM')), atm: r2(t((r) => r.st === 'done' && r.workArea === 'ATM')), byState };
+  });
+
   const monthStart = today().slice(0, 8) + '01';
   const top = await db('users as u').where('u.role', 'ENGINEER').whereIn('u.id', engs.map((e) => e.id))
     .select('u.id', 'u.name')
@@ -58,7 +72,7 @@ async function dashboardData(req) {
     verifiedLocked: (statusMix.VERIFIED_LOCKED || 0) + (statusMix.BILLED || 0),
     openTickets: tickets.open || 0, overdueTickets: tickets.overdue || 0,
     engineersOnSite: Number(onSite.n), engineersTotal: engs.length,
-    statusMix, states: Object.values(states).map((s) => ({ ...s, engineers: s.engineers.size })).sort((a, b) => b.branches - a.branches),
+    works, statusMix, states: Object.values(states).map((s) => ({ ...s, engineers: s.engineers.size })).sort((a, b) => b.branches - a.branches),
     materials: Object.values(mat).map((m) => ({ ...m, planned: Math.round(m.planned * 100) / 100, executed: Math.round(m.executed * 100) / 100, pct: m.planned ? Math.round((m.executed / m.planned) * 100) : null })),
     topEngineers: top.map((t) => ({ ...t, avgDays: t.avgDays === null ? null : Number(t.avgDays) })),
   });

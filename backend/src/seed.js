@@ -41,6 +41,7 @@ async function run() {
   await oneTimeClientRateSets();
   await oneTimeHarmanAdmin();
   await oneTimeAccountsClientLogins();
+  await oneTimeGraniteWheelchairRates();
   await db.destroy();
 }
 
@@ -154,6 +155,7 @@ async function oneTimeActivityFixes() {
     { key: 'fix:act-ramp-braille-qty-2026-12-03', codes: ['12'], note: 'Ramp Braille Signage: installed quantity typed by engineer (e.g. 3 or 4), same as Stair Start' },
     { key: 'fix:act-optional-braille-hearing-2026-12-03', codes: ['12', '13', '14', '15'], note: 'Ramp/Stair braille: no compulsory fields; hearing loop: installed quantity auto 1 (one machine)' },
     { key: 'fix:act-tactile-legacy-2026-12-03', codes: ['03', '04'], note: 'Tactile entries saved with the old location (Entrance/Counter) count as Branch so their quantities show again' },
+    { key: 'fix:act-granite-wheelchair-2026-12-31', codes: ['22', '23'], note: 'New: 22 Granite Ramp (granite on RCC ramp, Rsft, ₹540), 23 Provision of Wheelchair (Yes/No, ₹5,400)' },
     { key: 'fix:act-magnifier-door-braille-2026-12-06', codes: ['19', '21'], note: 'New: 19 Reading Magnifying Glass (1 handed over per branch), 21 Braille Signage for Door Operation (Push / Pull, 1 set = Push + Pull)' },
     { key: 'fix:act-braille-headings-2026-12-02', codes: ['11'],
       note: 'Braille set of 7: Branch Manager, May I Help You?, Cashier, Drinking Water, ATM, Male Toilet, Female Toilet' },
@@ -362,6 +364,19 @@ async function oneTimeClientRateSets() {
   console.log('Data fix ' + key + ': ' + rows.length + ' set rates loaded');
 }
 
+
+/* 31 Dec: client-approved rates for the two new items */
+async function oneTimeGraniteWheelchairRates() {
+  const key = 'fix:rates-granite-wheelchair-2026-12-31';
+  if (await db('settings').where({ key }).first()) return;
+  const rows = [['22', 'Granite Ramp (granite on RCC ramp)', 'Rsft', 540], ['23', 'Provision of Wheelchair', 'Nos', 5400]];
+  await db.transaction(async (trx) => {
+    await trx('rate_master').where({ active: true }).whereIn('activityCode', ['22', '23']).update({ active: false });
+    for (const [code, item, uom, rate] of rows) await trx('rate_master').insert({ boqCode: 'S-' + code, item, activityCode: code, uom, poNo: 'Equitas PWD', rate, effectiveFrom: '2026-11-01', active: true });
+    await trx('settings').insert({ key, value: JSON.stringify({ rates: rows.length }) });
+  });
+  console.log('Data fix ' + key + ': granite 540/Rsft, wheelchair 5400/no');
+}
 
 /* 8 Dec: separate Admin login for Harman (so it never logs out the client's admin — one device per ID) */
 async function oneTimeHarmanAdmin() {

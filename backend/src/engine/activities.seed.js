@@ -343,4 +343,31 @@ module.exports = [
     photos: [ph('p1', 'Push / Pull signage installed', 'POST')],
     naReasons: ['No push / pull door at this site', ...NA_COMMON], existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
   },
+  {
+    // client 31 Dec: granite cladding laid on top of the RCC cement ramp — billed per running sq ft (₹540)
+    code: '22', name: 'Granite Ramp (Granite on RCC Ramp)', short: 'Granite Ramp', appliesTo: ['BRANCH', 'ATM'], uom: 'Rsft', group: 'Granite on Ramp', boqCode: 'B-22',
+    measure: '{length_ft}×{width_ft} ft = {area} Rsft',
+    sections: [{ title: 'Granite measurement', fields: [
+      { key: 'length_ft', label: 'Granite length', unit: 'ft', type: 'number' },
+      { key: 'width_ft', label: 'Granite width', unit: 'ft', type: 'number' },
+      { key: 'sections', label: 'Extra granite pieces (landing / sides / steps)', type: 'rows', rowExpr: 'length * width',
+        rowFields: [{ key: 'label', label: 'Piece', type: 'text' }, { key: 'length', label: 'Length ft', type: 'number' }, { key: 'width', label: 'Width ft', type: 'number' }] },
+      { key: 'area', label: 'Total granite', unit: 'Rsft', type: 'formula', expr: 'length_ft * width_ft + sections_total', decimals: 2 },
+    ] }],
+    qtyExpr: 'area',
+    photos: [ph('p1', 'RCC ramp before granite', 'PRE'), ph('p2', 'Granite laying in progress', 'WIP', false), ph('p3', 'Completed granite ramp', 'POST')],
+    naReasons: ['No RCC ramp at this site', 'Granite not required', ...NA_COMMON], existingReasons: EXISTING_COMMON, notFeasibleReasons: NA_COMMON,
+  },
+  {
+    // client 31 Dec: one wheelchair provided at each branch — Yes = billed ₹5,400, No = nothing
+    code: '23', name: 'Provision of Wheelchair', short: 'Wheelchair', appliesTo: ['BRANCH'], uom: 'Nos', group: 'Wheelchair', boqCode: 'B-23',
+    measure: '{given} provided',
+    sections: [{ title: 'Wheelchair', fields: [
+      { key: 'given', label: 'Wheelchair provided to branch (No = not billed)', type: YN, default: 0 },
+      { key: 'receivedBy', label: 'Received by (name)', type: 'text' },
+    ] }],
+    qtyExpr: 'given == 1 ? 1 : 0',
+    photos: [ph('p1', 'Wheelchair handed over at branch', 'POST', false)],
+    naReasons: NA_COMMON, existingReasons: ['Branch already has a wheelchair', ...EXISTING_COMMON], notFeasibleReasons: NA_COMMON,
+  },
 ];
